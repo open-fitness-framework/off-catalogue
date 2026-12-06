@@ -1,0 +1,39 @@
+# .github/workflows/delivery.yml: calls the delivery pipeline of factory-pipelines; the logic lives there.
+name: delivery
+
+on:
+  # pull_request and push are enabled by PROJ-2 (CI)
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Action
+        type: choice
+        options: [deploy, rollback, restore]
+        default: deploy
+      environment:
+        description: Environment
+        type: choice
+        options: [staging, production]
+        default: staging
+      snapshot:
+        description: "restore only: latest, YYYY-MM-DD or YYYY-MM-DDTHH:MM"
+        type: string
+        default: latest
+
+permissions:
+  # write: the deploy jobs of the pipeline request it (tier k3s writes the state per environment
+  # to the branch factory-deploy); a caller that grants less is rejected before any job runs
+  contents: write
+  packages: write
+  id-token: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  delivery:
+    uses: thorsten-reitz/factory-pipelines/.github/workflows/delivery.yml@v0.3.2
+    with:
+      config: .factory/delivery.json
+      action: ${{ inputs.action }}
+      environment: ${{ inputs.environment }}
+      snapshot: ${{ inputs.snapshot }}

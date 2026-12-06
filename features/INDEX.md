@@ -1,12 +1,37 @@
 # Features
 
-> Zentrale Übersicht. `/init` legt die Feature-Karte an, `/write-spec` die Specs, die Factory pflegt den Status.
+> Central overview. `/init` created the feature map, `/write-spec` writes the specs, the factory maintains the status.
 
-Nächste freie ID: PROJ-1
+Next free ID: PROJ-16
 
-| ID | Feature | Status | Ordner |
-|----|---------|--------|--------|
+| ID | Feature | Type | Status | Folder |
+|----|---------|------|--------|--------|
+| PROJ-1 | Conventions check | Platform | Planned | [PROJ-1-conventions-check](PROJ-1-conventions-check/) |
+| PROJ-2 | CI and test environment (Java 21/25, image, PostgreSQL + MinIO in compose, minimal `serve` and `migrate`) | Platform | Planned | [PROJ-2-ci-test](PROJ-2-ci-test/) |
+| PROJ-3 | Health check (`db`, `storage`, `gateway-jwks`) | Platform | Planned | [PROJ-3-health-check](PROJ-3-health-check/) |
+| PROJ-4 | Artifact store and pinned retrieval: bytes in PostgreSQL and the blob store (S3, filesystem), `/artifacts/sha256/{hex}`, resolution by id + digest | Product | Roadmap | |
+| PROJ-5 | Gateway authentication, publisher provenance, id ownership, upload limits and upload of evidence and other artifacts | Product | Roadmap | |
+| PROJ-6 | Profile and definition publication: off-core validation, resolvable pins, immutable versions | Product | Roadmap | |
+| PROJ-7 | Report ingest: strict JWS and credential structure, issuer JWKS signature check with Section 13 controls and cache, evidence digests, equivocation flag | Product | Roadmap | |
+| PROJ-8 | Indexes and search API: snapshot binding, requirements (definitions with parameters), purposes, definitions used | Product | Roadmap | |
+| PROJ-9 | Issuer directory | Product | Roadmap | |
+| PROJ-10 | Performance at scale: 1M-report data set, `EXPLAIN` gate, latency budgets, memory limits | Product | Roadmap | |
+| PROJ-11 | Specification guides end to end: the OVA request builder's scenarios served by the OFC alone | Product | Roadmap | |
+| PROJ-12 | Withdrawal and legal deletion: owner withdrawal from search, operator deletion with tombstone | Product | Roadmap | |
+| PROJ-13 | Application observability: JSON logs, `/metrics` on a management port | Product | Roadmap | |
+| PROJ-14 | Release: versioned image on GHCR | Product | Roadmap | |
+| PROJ-15 | Read-only web pages and DCAT view | Product | Roadmap | |
 
-**Bau-Reihenfolge:** _wird mit `/init` festgelegt_
+**Build order:**
+```
+P0: PROJ-1 → PROJ-2 → PROJ-4 → PROJ-5 → PROJ-6 ∥ PROJ-7 → PROJ-8 → PROJ-10
+P1: PROJ-3 (after PROJ-5) ∥ PROJ-13 (after PROJ-4) ∥ PROJ-9 (after PROJ-7) ∥ PROJ-12 (after PROJ-8) → PROJ-11 (after PROJ-8, PROJ-9) → PROJ-14
+P2: PROJ-15 (after PROJ-8, PROJ-9)
+Product features start as soon as PROJ-2 is done.
+```
 
-**Status:** Roadmap (geplant) → Planned (Spec fertig) → Architected → In Progress → In Review → Approved (QA bestanden) → Deployed
+Dependencies in detail (each spec's own Dependencies section decides; check it before every handover): PROJ-2 ← 1 · PROJ-3 ← 2, 4, 5 · PROJ-4 ← 2 · PROJ-5 ← 4 · PROJ-6 ← 4, 5 · PROJ-7 ← 4, 5 · PROJ-8 ← 6, 7 · PROJ-9 ← 7 · PROJ-10 ← 7, 8 · PROJ-11 ← 6, 7, 8, 9 · PROJ-12 ← 6, 7, 8 · PROJ-13 ← 4 · PROJ-14 ← 2, 3 · PROJ-15 ← 8, 9
+
+The performance targets (PRD, `docs/operations.md` section 8) apply to every feature from PROJ-4 on: each new query on the report tables comes with an index and an `EXPLAIN` test. PROJ-10 adds the 1M-report harness and the budget gates.
+
+**Status:** `Roadmap` (no spec yet) → `Planned` (spec written) → `Done` (merged; the factory sets it on the default branch). The progress in between is shown on the board.
