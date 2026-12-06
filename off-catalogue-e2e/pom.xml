@@ -13,6 +13,10 @@
   <name>OFF Catalogue E2E</name>
   <description>End-to-end and performance tests of the OFF Catalogue against a running instance (BASE_URL). Not published.</description>
 
+  <properties>
+    <skipTests>false</skipTests>
+  </properties>
+
   <dependencies>
     <!-- Seeds the test environment's store directly (no public write path in PROJ-4) -->
     <dependency>
@@ -96,6 +100,8 @@
                     <include>**/*E2EIT.java</include>
                   </includes>
                   <failIfNoTests>true</failIfNoTests>
+                  <!-- The pipeline's install step (-DskipTests) must not run the E2E tests -->
+                  <skip>${skipTests}</skip>
                 </configuration>
               </execution>
             </executions>
