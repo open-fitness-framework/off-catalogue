@@ -2,7 +2,18 @@
 name: delivery
 
 on:
-  # pull_request and push are enabled by PROJ-2 (CI)
+  # Docs-only changes skip the pipeline; the required checks (commit messages, secret scan) still run
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "features/**"
+      - "*.md"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "features/**"
+      - "*.md"
   workflow_dispatch:
     inputs:
       action:

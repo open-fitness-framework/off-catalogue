@@ -1,0 +1,5 @@
+#!/bin/sh
+# Launcher of the OFF Catalogue in the image: ofc serve | migrate | version
+# JAVA_OPTS is split on spaces on purpose: one JVM option per word
+# shellcheck disable=SC2086
+exec java $JAVA_OPTS -jar /opt/ofc/ofc.jar "$@"
