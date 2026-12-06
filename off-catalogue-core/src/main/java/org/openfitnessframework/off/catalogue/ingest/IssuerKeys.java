@@ -31,6 +31,12 @@ public final class IssuerKeys {
 
   private static final Logger LOG = LoggerFactory.getLogger(IssuerKeys.class);
 
+  /**
+   * The longest issuer URI fetched (the length limit of artifact ids). A longer one publishes no
+   * usable JWKS: it is neither fetched nor cached, so that 1,000 cache entries stay small.
+   */
+  public static final int MAX_ISSUER_LENGTH = 2048;
+
   /** Fetches the document at an issuer URI. */
   @FunctionalInterface
   public interface Source {
@@ -136,6 +142,9 @@ public final class IssuerKeys {
    * @return the key, or why there is none
    */
   public Lookup find(String issuer, String kid) {
+    if (issuer.length() > MAX_ISSUER_LENGTH) {
+      return new Lookup(Status.UNUSABLE, null, "issuer URI longer than 2048 characters");
+    }
     Entry entry = entry(issuer);
     entry.lock.lock();
     try {

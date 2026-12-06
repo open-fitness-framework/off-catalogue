@@ -241,6 +241,16 @@ class IssuerKeysTest {
   }
 
   @Test
+  void anOverlongIssuerIsNeitherFetchedNorCached() {
+    IssuerKeys keys = keys();
+    String issuer = "https://issuer.test/" + "a".repeat(IssuerKeys.MAX_ISSUER_LENGTH);
+    IssuerKeys.Lookup lookup = keys.find(issuer, first.kid());
+    assertThat(lookup.status()).isEqualTo(Status.UNUSABLE);
+    assertThat(fetches(issuer)).isZero();
+    assertThat(keys.size()).isZero();
+  }
+
+  @Test
   void defaultsAreTenMinutesThousandIssuersThirtySeconds() {
     assertThat(IssuerKeys.Settings.DEFAULTS)
         .isEqualTo(new IssuerKeys.Settings(Duration.ofMinutes(10), 1000, Duration.ofSeconds(30)));
