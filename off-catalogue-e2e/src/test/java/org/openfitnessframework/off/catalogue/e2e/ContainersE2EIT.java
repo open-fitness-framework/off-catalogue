@@ -30,6 +30,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 import org.openfitnessframework.off.catalogue.store.StoreRequest;
 import org.openfitnessframework.off.catalogue.store.StoreResult;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
 
 /**
  * Tests that control the containers of the test environment: memory under four parallel 256 MiB
@@ -139,7 +144,23 @@ class ContainersE2EIT {
     String s3 = Docker.container("s3");
     String ofc = Docker.container("ofc");
     Docker.run("stop", s3);
-    Docker.run("restart", ofc);
+    try {
+      Docker.run("restart", ofc);
+      checkWhileMinioIsStopped(ofc, id, report, profile, definition, method, evidence);
+    } finally {
+      restartMinio(s3);
+    }
+  }
+
+  private static void checkWhileMinioIsStopped(
+      String ofc,
+      String id,
+      Sha256 report,
+      Sha256 profile,
+      Sha256 definition,
+      Sha256 method,
+      Sha256 evidence)
+      throws Exception {
     waitForLivez();
     // Stays up
     Thread.sleep(5_000);
@@ -168,9 +189,30 @@ class ContainersE2EIT {
     }
     String logs = Docker.run("logs", "--since", "2m", ofc);
     assertThat(logs).contains("blob_store.unavailable").doesNotContain("test-only-minio-password");
+  }
 
-    // Leave MinIO running again (its bucket was in tmpfs; later steps do not need it)
+  /** Starts MinIO again and recreates the bucket, which was in its tmpfs. */
+  private static void restartMinio(String s3) throws Exception {
     Docker.run("start", s3);
+    for (int i = 0; i < 60; i++) {
+      if (Docker.inspect(s3, "{{.State.Health.Status}}").equals("healthy")) {
+        break;
+      }
+      Thread.sleep(1_000);
+    }
+    var settings = TestEnvironment.s3Settings();
+    try (S3Client client =
+        S3Client.builder()
+            .region(Region.of(settings.region()))
+            .endpointOverride(URI.create(java.util.Objects.requireNonNull(settings.endpoint())))
+            .forcePathStyle(true)
+            .credentialsProvider(
+                StaticCredentialsProvider.create(
+                    AwsBasicCredentials.create(settings.accessKeyId(), settings.secretAccessKey())))
+            .httpClient(UrlConnectionHttpClient.create())
+            .build()) {
+      client.createBucket(b -> b.bucket(settings.bucket()));
+    }
   }
 
   private static Sha256 seed(String type, String id, String content, String mediaType)
