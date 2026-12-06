@@ -23,6 +23,8 @@ import org.openfitnessframework.off.catalogue.ingest.ReportRecords;
 import org.openfitnessframework.off.catalogue.issuer.IssuerDirectory;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
 import org.openfitnessframework.off.catalogue.publication.DocumentPublication;
+import org.openfitnessframework.off.catalogue.search.ProfileSearch;
+import org.openfitnessframework.off.catalogue.search.ReportSearch;
 import org.openfitnessframework.off.catalogue.server.ArtifactRoutes;
 import org.openfitnessframework.off.catalogue.server.BuildInfo;
 import org.openfitnessframework.off.catalogue.server.CatalogueServer;
@@ -34,6 +36,7 @@ import org.openfitnessframework.off.catalogue.server.PublicUrls;
 import org.openfitnessframework.off.catalogue.server.PublicationRoutes;
 import org.openfitnessframework.off.catalogue.server.PublisherRoutes;
 import org.openfitnessframework.off.catalogue.server.ReportRoutes;
+import org.openfitnessframework.off.catalogue.server.SearchRoutes;
 import org.openfitnessframework.off.catalogue.server.UploadRoutes;
 import org.openfitnessframework.off.catalogue.server.upload.UploadSettings;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
@@ -168,6 +171,7 @@ final class ServeCommand implements Callable<Integer> {
             urls,
             gatewaySetup.authenticator());
     IssuerRoutes issuers = new IssuerRoutes(new IssuerDirectory(pool), urls);
+    SearchRoutes search = new SearchRoutes(new ReportSearch(pool), new ProfileSearch(pool), urls);
     PublisherRoutes publisher = new PublisherRoutes(gatewaySetup.authenticator());
     UploadRoutes uploads =
         new UploadRoutes(store, artifacts, urls, gatewaySetup.authenticator(), uploadSettings);
@@ -187,6 +191,7 @@ final class ServeCommand implements Callable<Integer> {
               reports.register(routes);
               issuers.register(routes);
               publications.register(routes);
+              search.register(routes);
             });
     Running running = new Running(app, pool, blobs, gatewaySetup, health);
     try {

@@ -34,6 +34,12 @@ tags:
       The issuer directory: the issuers that have reports in the catalogue, where they publish
       their keys, which keys they used and when. It lists issuers for findability only and is
       filled only from stored reports; being listed implies no trust, validity or fitness.
+  - name: search
+    description: |
+      Finding reports and profiles: reports by snapshot binding, issuer, definition, a profile's
+      requirements or a list of statements; profiles by purpose and definition. Results are
+      candidates for an evaluation, not admitted evidence: the catalogue never filters on
+      outcomes, ranks or judges, and negative reports are always returned.
   - name: publishers
     description: |
       Publishers check their gateway token before they publish. This is the one `GET` endpoint
@@ -652,6 +658,170 @@ paths:
                       code:
                         enum: [GATEWAY_NOT_CONFIGURED, GATEWAY_JWKS_UNAVAILABLE, TOO_MANY_UPLOADS, BLOB_STORE_UNAVAILABLE, TEMPORARY_STORAGE_UNAVAILABLE]
   /v1/reports:
+    get:
+      operationId: listReports
+      tags: [search]
+      summary: Find reports by snapshot binding, issuer, definition or a profile's requirements
+      description: |
+        The reports the catalogue holds that match every given filter (AND); without filters,
+        all reports. Results are **candidates** for an evaluation, not admitted evidence: the
+        catalogue never filters on outcomes, values or execution status, so reports whose records
+        are all negative are listed like any other, and it never says that a report is valid,
+        trusted or fit. Evaluators verify, pin and judge what they take.
+
+        Items are ordered newest stored first, then by digest (ascending), in keyset pages:
+        `next` and `Link: <…>; rel="next"` carry an opaque cursor for the same filters; the last
+        page has neither. Values are percent-decoded (UTF-8, `+` stays a plus sign) and compared
+        exactly. A statement matches as in off-core's evaluation (OFF §10.3): equal definition
+        `id` and digest, and `parameters` equal after JCS (key order and whitespace do not
+        matter). No match gives `200` with an empty list.
+      parameters:
+        - name: assetId
+          in: query
+          required: false
+          description: The subject's `assetId` (1 to 2048 characters).
+          schema:
+            $ref: "#/components/schemas/FilterValue"
+        - name: representationId
+          in: query
+          required: false
+          description: The subject's `representationId` (1 to 2048 characters).
+          schema:
+            $ref: "#/components/schemas/FilterValue"
+        - name: snapshotId
+          in: query
+          required: false
+          description: The subject's `snapshotId` (1 to 2048 characters).
+          schema:
+            $ref: "#/components/schemas/FilterValue"
+        - name: digest
+          in: query
+          required: false
+          description: The `value` of the subject's `sha-256` digest.
+          schema:
+            $ref: "#/components/schemas/HexDigest"
+        - name: digestKind
+          in: query
+          required: false
+          description: |
+            How the subject digest was computed (`content` or `manifest`). Accepted only together
+            with `digest`, because it only qualifies that digest.
+          schema:
+            type: string
+            enum: [content, manifest]
+        - name: issuer
+          in: query
+          required: false
+          description: The credential `issuer`, exactly (1 to 2048 characters).
+          schema:
+            $ref: "#/components/schemas/FilterValue"
+        - name: definition
+          in: query
+          required: false
+          description: |
+            Only reports with at least one record pinning a definition with this `id` (1 to 2048
+            characters).
+          schema:
+            $ref: "#/components/schemas/FilterValue"
+        - name: definitionDigest
+          in: query
+          required: false
+          description: Only records pinning the definition with this `sha-256` digest; needs `definition`.
+          schema:
+            $ref: "#/components/schemas/HexDigest"
+        - name: parameters
+          in: query
+          required: false
+          description: |
+            A JSON object: only records pinning `definition` whose `parameters` equal it after
+            JCS; needs `definition`.
+          schema:
+            type: string
+            minLength: 2
+        - name: profile
+          in: query
+          required: false
+          description: |
+            The `id` of a profile the catalogue holds; needs `profileDigest`. Only reports with
+            at least one record matching a statement of the profile's requirements are listed,
+            each with `matches`: the ids of the requirements it has matching records for.
+          schema:
+            $ref: "#/components/schemas/FilterValue"
+        - name: profileDigest
+          in: query
+          required: false
+          description: The digest of that profile; needs `profile`.
+          schema:
+            $ref: "#/components/schemas/HexDigest"
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1 to 1000.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from the `next` link of the previous page, for the same filters.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: One page of candidate reports.
+          headers:
+            Link:
+              description: '`<url>; rel="next"` when there is a next page; absent on the last page.'
+              schema:
+                type: string
+                pattern: '^<[^>]+>; rel="next"$'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSearchPage"
+        "400":
+          description: |
+            `INVALID_FILTER` (`assetId`, `representationId`, `snapshotId` empty, repeated or
+            longer than 2048 characters), `INVALID_ISSUER`, `INVALID_ARTIFACT_ID` (`definition`,
+            `profile`), `INVALID_DIGEST` (`digest`, `definitionDigest`, `profileDigest` not 64
+            lowercase hex characters, or repeated), `INVALID_DIGEST_KIND`, `INVALID_PARAMETERS`
+            (not a JSON object), `MISSING_PARAMETER` (`digestKind` without `digest`, `parameters`
+            or `definitionDigest` without `definition`, `profile` without `profileDigest` or the
+            reverse), `INVALID_LIMIT`, `INVALID_CURSOR` (repeated, malformed or made for other
+            filters).
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [INVALID_FILTER, INVALID_ISSUER, INVALID_ARTIFACT_ID, INVALID_DIGEST, INVALID_DIGEST_KIND, INVALID_PARAMETERS, MISSING_PARAMETER, INVALID_LIMIT, INVALID_CURSOR]
+        "404":
+          description: "`PROFILE_NOT_FOUND`: the catalogue holds no profile with this `profile` and `profileDigest`."
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 404
+                      code:
+                        const: PROFILE_NOT_FOUND
+        "500":
+          $ref: "#/components/responses/InternalError"
     post:
       operationId: ingestReport
       tags: [reports]
@@ -893,6 +1063,89 @@ paths:
                         const: 503
                       code:
                         enum: [GATEWAY_NOT_CONFIGURED, GATEWAY_JWKS_UNAVAILABLE, ISSUER_JWKS_UNAVAILABLE]
+  /v1/reports/search:
+    post:
+      operationId: searchReports
+      tags: [search]
+      summary: Find reports by a list of statements
+      description: |
+        A public read with a body: it writes nothing and needs no token (the one exception to
+        "writes need the gateway token"). The body lists 1 to 1000 statements (definition
+        `ArtifactRef` and `parameters`) and may add the binding filters, `issuer`, `limit` and
+        `cursor`; unknown members are refused. Only reports with at least one record matching
+        a statement are listed (all filters must hold), each with `matches`: the indexes of the
+        statements it has matching records for.
+
+        Results are **candidates** for an evaluation, not admitted evidence; outcomes are never
+        read or filtered on. Order and paging as in `GET /v1/reports`; the next page is asked
+        for by sending the same body with `cursor` set to `next`.
+
+        `Content-Type` must be `application/json` (optionally `charset=utf-8`) and
+        `Content-Encoding` only `identity` (otherwise `415`); a body over 256 KiB is `413`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportSearchBody"
+      responses:
+        "200":
+          description: One page of candidate reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSearchPostPage"
+        "400":
+          description: |
+            `INVALID_SEARCH`: the body is not a strict JSON object, has an unknown member, a
+            statement that is not a valid `ArtifactRef` and `parameters` object, no or more than
+            1000 statements, an invalid filter, `limit` or a cursor made for another body; every
+            problem is listed in `violations`. `UPLOAD_INCOMPLETE`: the body broke off.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [INVALID_SEARCH, UPLOAD_INCOMPLETE]
+        "413":
+          description: "`UPLOAD_TOO_LARGE`: the body is larger than 256 KiB."
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 413
+                      code:
+                        const: UPLOAD_TOO_LARGE
+        "415":
+          description: "`UNSUPPORTED_MEDIA_TYPE` (not `application/json`) or `UNSUPPORTED_CONTENT_ENCODING`."
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 415
+                      code:
+                        enum: [UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_CONTENT_ENCODING]
+        "500":
+          $ref: "#/components/responses/InternalError"
   /v1/issuers:
     get:
       operationId: listIssuers
@@ -1070,6 +1323,84 @@ paths:
         "503":
           $ref: "#/components/responses/GatewayUnavailable"
   /v1/profiles:
+    get:
+      operationId: listProfiles
+      tags: [search]
+      summary: Find profiles by purpose or definition
+      description: |
+        The profiles the catalogue holds whose `purpose.id` equals `purpose` and/or that have a
+        requirement pinning `definition` (with `definitionDigest`: exactly that digest); filters
+        combine with AND, without filters all profiles. Every held version is listed; there is
+        no "latest version". Order, paging and errors as in `GET /v1/reports`. Being listed says
+        nothing about a profile's validity or fitness.
+      parameters:
+        - name: purpose
+          in: query
+          required: false
+          description: The profile's `purpose.id`, exactly (1 to 2048 characters).
+          schema:
+            $ref: "#/components/schemas/FilterValue"
+        - name: definition
+          in: query
+          required: false
+          description: A definition `id` a requirement pins (1 to 2048 characters).
+          schema:
+            $ref: "#/components/schemas/FilterValue"
+        - name: definitionDigest
+          in: query
+          required: false
+          description: The `sha-256` digest of that definition; needs `definition`.
+          schema:
+            $ref: "#/components/schemas/HexDigest"
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1 to 1000.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from the `next` link of the previous page, for the same filters.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: One page of profiles.
+          headers:
+            Link:
+              description: '`<url>; rel="next"` when there is a next page; absent on the last page.'
+              schema:
+                type: string
+                pattern: '^<[^>]+>; rel="next"$'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileSearchPage"
+        "400":
+          description: |
+            `INVALID_FILTER` (`purpose`), `INVALID_ARTIFACT_ID` (`definition`), `INVALID_DIGEST`
+            (`definitionDigest`), `MISSING_PARAMETER` (`definitionDigest` without `definition`),
+            `INVALID_LIMIT`, `INVALID_CURSOR`.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [INVALID_FILTER, INVALID_ARTIFACT_ID, INVALID_DIGEST, MISSING_PARAMETER, INVALID_LIMIT, INVALID_CURSOR]
+        "500":
+          $ref: "#/components/responses/InternalError"
     post:
       operationId: publishProfile
       tags: [publication]
@@ -1621,6 +1952,229 @@ components:
         type: string
         const: sandbox; default-src 'none'
   schemas:
+    FilterValue:
+      type: string
+      description: An id or URI filter value, compared exactly.
+      minLength: 1
+      maxLength: 2048
+    ArtifactRef:
+      type: object
+      description: A pin of an artifact by `id` and digest.
+      required: [id, digest]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        digest:
+          type: object
+          required: [algorithm, value]
+          additionalProperties: false
+          properties:
+            algorithm:
+              type: string
+            value:
+              type: string
+    SearchStatement:
+      type: object
+      description: |
+        A statement: the definition `ArtifactRef` and the `parameters` (in answers: the JCS text
+        written by off-core, so key order and whitespace may differ from the report's record).
+      required: [definition, parameters]
+      additionalProperties: false
+      properties:
+        definition:
+          $ref: "#/components/schemas/ArtifactRef"
+        parameters:
+          type: object
+    ReportSearchItem:
+      type: object
+      description: |
+        A candidate report: the indexed facts of the stored credential and the distinct
+        statements of its records. It carries no outcome, value, execution status or other
+        summary of results, and never says that the report is valid, trusted or fit.
+      required: [id, digest, href, issuer, kid, equivocation, subject, issuedAt, validFrom, assessmentEndedAt, statements, statementsTruncated]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: The credential `id`.
+        digest:
+          $ref: "#/components/schemas/Digest"
+        href:
+          type: string
+          description: The byte URL of the report (the JWS exactly as stored).
+          pattern: "/artifacts/sha256/[0-9a-f]{64}$"
+        issuer:
+          type: string
+          description: The credential `issuer`.
+        kid:
+          type: string
+          description: The `kid` of the protected header.
+        equivocation:
+          type: boolean
+          description: |
+            True when the catalogue holds another report of the same `issuer` and `id` whose
+            payload differs after JCS (OFF §10.2); every matching variant is listed with `true`.
+        subject:
+          type: object
+          description: The report's `subject` binding.
+          required: [assetId, representationId, snapshotId, digestKind, digest]
+          additionalProperties: false
+          properties:
+            assetId:
+              type: string
+            representationId:
+              type: string
+            snapshotId:
+              type: string
+            digestKind:
+              type: string
+              enum: [content, manifest]
+            digest:
+              type: object
+              required: [algorithm, value]
+              additionalProperties: false
+              properties:
+                algorithm:
+                  type: string
+                value:
+                  type: string
+        issuedAt:
+          type: string
+          format: date-time
+        validFrom:
+          type: string
+          format: date-time
+        validUntil:
+          type: string
+          format: date-time
+          description: Absent when the credential has none.
+        assessmentEndedAt:
+          type: string
+          format: date-time
+          description: The assessment's `endedAt`.
+        statements:
+          type: array
+          description: The distinct statements of the report's records, in record order, at most 100.
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/SearchStatement"
+        statementsTruncated:
+          type: boolean
+          description: True if the report has more distinct statements than listed.
+        matches:
+          type: array
+          description: |
+            Only in requirement and statement searches: the requirement ids (`profile`) or the
+            statement indexes (`POST /v1/reports/search`) the report has matching records for.
+            A match says that a record exists, never that it passes.
+          items:
+            oneOf:
+              - type: string
+              - type: integer
+                minimum: 0
+    ReportSearchPage:
+      type: object
+      description: One page of candidate reports, newest stored first.
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportSearchItem"
+        next:
+          type: string
+          description: The URL of the next page; absent on the last page.
+    ReportSearchPostPage:
+      type: object
+      description: One page of candidate reports, newest stored first.
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportSearchItem"
+        next:
+          type: string
+          description: The cursor of the next page, to send as `cursor` in the same body; absent on the last page.
+    ReportSearchBody:
+      type: object
+      required: [statements]
+      additionalProperties: false
+      properties:
+        statements:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/SearchStatement"
+        assetId:
+          $ref: "#/components/schemas/FilterValue"
+        representationId:
+          $ref: "#/components/schemas/FilterValue"
+        snapshotId:
+          $ref: "#/components/schemas/FilterValue"
+        digestKind:
+          type: string
+          enum: [content, manifest]
+          description: Accepted only together with `digest`.
+        digest:
+          $ref: "#/components/schemas/HexDigest"
+        issuer:
+          $ref: "#/components/schemas/FilterValue"
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 100
+        cursor:
+          type: string
+          minLength: 1
+    ProfileSearchItem:
+      type: object
+      description: A held profile version and the definitions its requirements pin.
+      required: [id, digest, href, version, name, purpose, definitions]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        digest:
+          $ref: "#/components/schemas/Digest"
+        href:
+          type: string
+          description: The byte URL of the profile.
+          pattern: "/artifacts/sha256/[0-9a-f]{64}$"
+        version:
+          type: string
+        name:
+          type: string
+        purpose:
+          type: object
+          required: [id]
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+        definitions:
+          type: array
+          description: The distinct definition `ArtifactRef`s the requirements pin, in requirement order.
+          items:
+            $ref: "#/components/schemas/ArtifactRef"
+    ProfileSearchPage:
+      type: object
+      description: One page of profiles, newest stored first.
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfileSearchItem"
+        next:
+          type: string
+          description: The URL of the next page; absent on the last page.
     ProbeStatus:
       type: object
       description: Result of a probe, without details.
@@ -2020,6 +2574,11 @@ components:
             - UNRESOLVED_DEFINITION
             - VERSION_TOO_LONG
             - ID_NOT_ACCEPTED
+            - INVALID_FILTER
+            - INVALID_DIGEST_KIND
+            - INVALID_PARAMETERS
+            - INVALID_SEARCH
+            - PROFILE_NOT_FOUND
         detail:
           type: string
         violations:
@@ -2028,7 +2587,11 @@ components:
             The violations of the input: off-core's violations, unchanged, for `REPORT_REJECTED`,
             `INVALID_DEFINITION` and `INVALID_PROFILE`; for the catalogue's own publication codes
             (`UNRESOLVED_DEFINITION`, `VERSION_TOO_LONG`, `ID_NOT_ACCEPTED`) the entry's `code` is
-            the problem code.
+            the problem code. For `INVALID_SEARCH`: off-core's violations of the body or a
+            statement (pointers into the body), or the catalogue's own codes (`NOT_AN_OBJECT`,
+            `UNKNOWN_MEMBER`, `MISSING_MEMBER`, `NOT_AN_ARRAY`, `STATEMENT_COUNT`, `INVALID_VALUE`,
+            `INVALID_DIGEST`, `INVALID_DIGEST_KIND`, `INVALID_LIMIT`, `INVALID_CURSOR`,
+            `NOT_CANONICALISABLE`).
           minItems: 1
           items:
             $ref: "#/components/schemas/Violation"

@@ -25,6 +25,17 @@ public enum ProblemCode {
   INVALID_PREFIX(400),
   /** {@code issuer} and {@code prefix} given together. */
   CONFLICTING_FILTERS(400),
+  /**
+   * A search filter ({@code assetId}, {@code representationId}, {@code snapshotId}, {@code
+   * purpose}) that is empty, repeated or longer than 2048 characters.
+   */
+  INVALID_FILTER(400),
+  /** A {@code digestKind} other than {@code content} or {@code manifest}, or given twice. */
+  INVALID_DIGEST_KIND(400),
+  /** A {@code parameters} filter that is not a JSON object, or given twice. */
+  INVALID_PARAMETERS(400),
+  /** A report search body that breaks the rules; see {@code violations}. */
+  INVALID_SEARCH(400),
   /** A {@code Content-Digest} header that is not a valid RFC 9530 dictionary. */
   INVALID_CONTENT_DIGEST(400),
   /** The upload broke off: client gone, body shorter than announced, or stalled. */
@@ -39,6 +50,8 @@ public enum ProblemCode {
   ID_WITHOUT_OWNER(403),
   /** The catalogue does not hold the artifact (or the id + digest pair). */
   ARTIFACT_NOT_FOUND(404),
+  /** The catalogue holds no profile with the given id and digest. */
+  PROFILE_NOT_FOUND(404),
   /** The id already holds digests of another artifact type. */
   CONFLICTING_ID_TYPE(409),
   /** The digest is already held with another artifact type or media type. */

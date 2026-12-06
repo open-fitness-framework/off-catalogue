@@ -50,6 +50,7 @@ class OpenApiDocumentTest {
             "/v1/artifacts/resolve",
             "/v1/artifacts/sha256/{hex}",
             "/v1/reports",
+            "/v1/reports/search",
             "/v1/artifacts",
             "/v1/issuers",
             "/v1/definitions",
@@ -82,6 +83,10 @@ class OpenApiDocumentTest {
         .isEqualTo("bearer");
     assertThat(tree.at("/paths/~1health/get/security/0").has("healthToken")).isTrue();
     assertThat(tree.at("/paths/~1readyz/get").has("security")).isFalse();
+    // PROJ-8: the searches are public reads, also the POST
+    assertThat(tree.at("/paths/~1v1~1reports/get").has("security")).isFalse();
+    assertThat(tree.at("/paths/~1v1~1reports~1search/post").has("security")).isFalse();
+    assertThat(tree.at("/paths/~1v1~1profiles/get").has("security")).isFalse();
   }
 
   @Test
