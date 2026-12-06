@@ -162,6 +162,23 @@ class DatabaseIntegrationTest {
   }
 
   @Test
+  void aDatabaseThatDoesNotAnswerIsATimeout() throws IOException {
+    // Accepts connections (the kernel's backlog) but never answers the startup packet
+    try (ServerSocket silent = new ServerSocket(0)) {
+      DatabaseSettings hanging =
+          new DatabaseSettings(
+              "jdbc:postgresql://localhost:" + silent.getLocalPort() + "/ofc", "ofc", null);
+      try (HikariDataSource pool = Database.pool(hanging)) {
+        long start = System.nanoTime();
+        assertThatThrownBy(new DatabaseHealth(pool)::check)
+            .isInstanceOfSatisfying(
+                ComponentDownException.class, e -> assertThat(e.error()).isEqualTo("timeout"));
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
+      }
+    }
+  }
+
+  @Test
   void aQueryTimeoutIsReportedAsTimeout() throws Exception {
     createDatabase("locked");
     try (HikariDataSource pool = Database.pool(settings("locked"))) {

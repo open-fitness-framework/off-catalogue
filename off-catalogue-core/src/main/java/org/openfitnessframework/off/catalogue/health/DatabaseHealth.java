@@ -5,6 +5,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.sql.SQLTransientConnectionException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.Objects;
@@ -76,13 +77,29 @@ public final class DatabaseHealth implements HealthCheck {
     } catch (SQLTimeoutException e) {
       throw new ComponentDownException(ComponentResult.TIMEOUT);
     } catch (SQLException e) {
-      if (QUERY_CANCELED.equals(e.getSQLState())) {
-        // The query timeout cancels the statement
+      if (QUERY_CANCELED.equals(e.getSQLState()) || noConnectionInTime(e)) {
+        // The query timeout cancels the statement; the pool's time limit ends a hanging connect
         throw new ComponentDownException(ComponentResult.TIMEOUT);
       }
       // The SQL state only: messages may contain host names
       throw new ComponentDownException("database error (SQL state " + e.getSQLState() + ")");
     }
+  }
+
+  /**
+   * The pool gave up waiting for a connection without a more specific cause (refused, unknown host
+   * or wrong credentials): the database does not answer in time.
+   */
+  static boolean noConnectionInTime(SQLException e) {
+    if (!(e instanceof SQLTransientConnectionException)) {
+      return false;
+    }
+    if (!(e.getCause() instanceof SQLException cause)) {
+      return true;
+    }
+    String state = cause.getSQLState();
+    return state == null
+        || !(state.equals("08001") || state.equals("08004") || state.startsWith("28"));
   }
 
   private boolean latestMigrationApplied(Connection connection) throws SQLException {
