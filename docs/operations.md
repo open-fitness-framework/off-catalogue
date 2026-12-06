@@ -12,7 +12,7 @@
 | staging | – (combined deployment project) | – | – | – | – |
 | production | – (combined deployment project) | – | – | – | – |
 
-The test environment runs the OFC image (`ofc migrate`, then `ofc serve`, reachable at `http://localhost:8080`, container memory limit 512 MB) with PostgreSQL and MinIO. Credentials there are recognisable test values, not secrets.
+The test environment runs the OFC image (`ofc migrate`, then `ofc serve`, reachable at `http://localhost:8080`, container memory limit 512 MB) with PostgreSQL and MinIO. Credentials there are recognisable test values, not secrets. PostgreSQL (`5432`) and MinIO (`9000`) are published on the runner, so that the E2E tests seed the artifact store directly (PROJ-4); the memory and MinIO-down tests control the containers with the runner's `docker` command.
 
 `ci.yml` and `delivery.yml` skip changes that touch only `docs/**`, `features/**` or `*.md` files in the repository root (`paths-ignore`, set up by PROJ-2, as in off-engine). The required checks (commit messages, secret scan) always run.
 
@@ -38,7 +38,7 @@ No environment runs on the factory server, so no capacity calculation is needed.
 | object store (S3 bucket) | `ofc-artifacts` | evidence and the other artifact types (methods, schemas, schema bundles, codelists, configurations) under `sha256/<hex>`, write-once | yes. Bucket versioning and object lock in **governance** mode recommended (compliance mode would make legal deletion impossible); never a lifecycle expiry |
 | volume | `ofc-blobs` | only when the filesystem blob store is used instead of S3 (development, single-host installs) | yes, if used |
 | memory | – | JWKS caches (issuers, gateway) and a short cache of health results | no: rebuilt after a restart |
-| temporary files | – | uploads in transit while their digest is computed and they are written to the blob store (local temporary files or a staging location; the method is decided in PROJ-4) | no: an interrupted upload is repeated by the publisher; the container needs a writable temporary directory (a `tmpfs` if the root filesystem is read-only) |
+| temporary files | – | uploads in transit while their digest is computed and they are written to the blob store: local temporary files in the JVM's temporary directory (`java.io.tmpdir`, decided in PROJ-4), deleted after each store; the file blob store also stages in `<OFC_BLOB_DIR>/tmp` | no: an interrupted upload is repeated by the publisher; the container needs a writable temporary directory (a `tmpfs` if the root filesystem is read-only) |
 
 Logs are not state of the OFC: they go to stdout and are collected by the combined deployment (section 5).
 
@@ -105,9 +105,9 @@ A `HEALTH_TOKEN` environment variable is refused at startup (PROJ-3); the token 
 Configuration, not secret (names proposed here, final names and the limits are set by the specs):
 - HTTP and JVM (final since PROJ-2): `PORT` (default `8080`, all interfaces), `JAVA_OPTS` (default `-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError`);
 - database (final since PROJ-2): `OFC_DATABASE_URL` (JDBC URL without credentials, e.g. `jdbc:postgresql://db:5432/ofc`), `OFC_DATABASE_USER`, and the secret file `OFC_DATABASE_PASSWORD_FILE` (one trailing line break is ignored);
-- blob store: `OFC_BLOB_STORE` (`s3` or `file`), `OFC_S3_ENDPOINT`, `OFC_S3_REGION`, `OFC_S3_BUCKET`, `OFC_S3_ACCESS_KEY_ID`, `OFC_S3_PATH_STYLE`, `OFC_BLOB_DIR`;
+- blob store (final since PROJ-4): `OFC_BLOB_STORE` (`s3` or `file`, required by `ofc serve`), `OFC_S3_ENDPOINT` (empty for AWS), `OFC_S3_REGION` (default `us-east-1`), `OFC_S3_BUCKET`, `OFC_S3_ACCESS_KEY_ID`, `OFC_S3_PATH_STYLE` (default `false`), the secret file `OFC_S3_SECRET_ACCESS_KEY_FILE` (read at start, one trailing line break ignored), `OFC_BLOB_DIR` (file store only); the S3 client is created on first use with 2 s to connect and 10 s per read;
 - gateway: `OFC_GATEWAY_ISSUER`, `OFC_GATEWAY_AUDIENCE`, `OFC_GATEWAY_JWKS_URL`, the publisher role claim;
-- `OFC_PUBLIC_BASE_URL`;
+- `OFC_PUBLIC_BASE_URL` (final since PROJ-4): absolute http(s) URL for `Location`, `href` and `next`; root-relative links without it;
 - JWKS fetching (Section 13): allowlist for private hosts, an extra CA file with public CA certificates only, size and time limits;
 - upload limits (sizes per artifact and request, media-type allowlist).
 
