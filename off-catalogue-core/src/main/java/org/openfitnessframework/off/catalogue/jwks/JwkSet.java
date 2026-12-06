@@ -12,6 +12,7 @@ import java.security.spec.ECPublicKeySpec;
 import java.security.spec.EllipticCurve;
 import java.security.spec.RSAPublicKeySpec;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -73,6 +74,19 @@ public final class JwkSet {
    * @throws InvalidJwksException if the document is refused as a whole
    */
   public static JwkSet parse(byte[] json) throws InvalidJwksException {
+    return parse(json, false);
+  }
+
+  /**
+   * Parses a JWKS, optionally refusing a document in which two keys share a {@code kid} (issuer
+   * JWKS, PROJ-7: the key for a {@code kid} must be unambiguous).
+   *
+   * @param json the document
+   * @param uniqueKids whether two keys with the same {@code kid} refuse the document
+   * @return the usable keys
+   * @throws InvalidJwksException if the document is refused as a whole
+   */
+  public static JwkSet parse(byte[] json, boolean uniqueKids) throws InvalidJwksException {
     JsonNode root;
     try {
       root = JSON.readTree(json);
@@ -87,9 +101,14 @@ public final class JwkSet {
       throw new InvalidJwksException("no keys array");
     }
     List<Key> usable = new ArrayList<>();
+    Set<String> kids = new HashSet<>();
     for (JsonNode jwk : keyArray) {
       if (!jwk.isObject()) {
         throw new InvalidJwksException("a key is not a JSON object");
+      }
+      String kid = text(jwk, "kid");
+      if (uniqueKids && kid != null && !kids.add(kid)) {
+        throw new InvalidJwksException("two keys with the same kid");
       }
       for (String member : PRIVATE_MEMBERS) {
         if (jwk.has(member)) {

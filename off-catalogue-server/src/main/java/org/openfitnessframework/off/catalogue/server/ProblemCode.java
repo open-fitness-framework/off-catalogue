@@ -46,12 +46,20 @@ public enum ProblemCode {
   ARTIFACT_TYPE_NOT_ACCEPTED(422),
   /** The bytes do not match the {@code sha-256} member of {@code Content-Digest}. */
   DIGEST_MISMATCH(422),
+  /** off-core's {@code ReportVerifier} refused the report; its violations are in the problem. */
+  REPORT_REJECTED(422),
+  /** The report issuer publishes no usable JWKS at its issuer URI. */
+  ISSUER_JWKS_UNUSABLE(422),
+  /** The credential {@code id} is longer than 2048 characters or not a storable artifact id. */
+  REPORT_ID_NOT_ACCEPTED(422),
   /** The blob store cannot be used right now; retry later. */
   BLOB_STORE_UNAVAILABLE(503, true),
   /** No gateway is configured: authenticated endpoints (writes) are switched off. */
   GATEWAY_NOT_CONFIGURED(503),
   /** No usable copy of the gateway JWKS; retry later. */
   GATEWAY_JWKS_UNAVAILABLE(503, true),
+  /** The report issuer's JWKS cannot be fetched right now (timeout, connection, 5xx, 429). */
+  ISSUER_JWKS_UNAVAILABLE(503, true),
   /** All upload slots are in use; retry later. */
   TOO_MANY_UPLOADS(503, true),
   /** The temporary directory for uploads cannot be used (e.g. full); retry later. */

@@ -217,7 +217,7 @@ public final class UploadRoutes {
     return id;
   }
 
-  private static void checkContentEncoding(Context ctx) {
+  static void checkContentEncoding(Context ctx) {
     for (String header : headers(ctx, "Content-Encoding")) {
       for (String coding : header.split(",", -1)) {
         if (!coding.strip().equalsIgnoreCase("identity")) {
@@ -244,7 +244,7 @@ public final class UploadRoutes {
     return values.get(0);
   }
 
-  private static @Nullable String expectedDigest(Context ctx) {
+  static @Nullable String expectedDigest(Context ctx) {
     try {
       Optional<String> expected =
           ContentDigestHeader.expectedSha256(headers(ctx, "Content-Digest"));
@@ -256,7 +256,7 @@ public final class UploadRoutes {
     }
   }
 
-  private static List<String> headers(Context ctx, String name) {
+  static List<String> headers(Context ctx, String name) {
     return Collections.list(ctx.req().getHeaders(name));
   }
 

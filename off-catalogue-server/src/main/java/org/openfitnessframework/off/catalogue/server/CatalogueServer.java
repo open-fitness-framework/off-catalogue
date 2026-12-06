@@ -107,7 +107,8 @@ public final class CatalogueServer {
       config.routes.get("/readyz", ctx -> health(ctx, readiness.getAsBoolean()));
       config.routes.get("/openapi.json", ctx -> ctx.contentType(JSON).result(openApiJson.clone()));
       config.routes.exception(
-          ProblemException.class, (e, ctx) -> Problems.write(ctx, e.code(), e.detail()));
+          ProblemException.class,
+          (e, ctx) -> Problems.write(ctx, e.code(), e.detail(), e.violations()));
       config.routes.exception(
           Exception.class,
           (e, ctx) -> {

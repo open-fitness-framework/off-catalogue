@@ -10,10 +10,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.ingest.ReportInfo;
+import org.openfitnessframework.off.catalogue.ingest.ReportRecords;
 import org.openfitnessframework.off.catalogue.store.Artifact;
 import org.openfitnessframework.off.catalogue.store.ArtifactIds;
 import org.openfitnessframework.off.catalogue.store.ArtifactRef;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
+import org.openfitnessframework.off.catalogue.store.ArtifactType;
 import org.openfitnessframework.off.catalogue.store.BlobNotFoundException;
 import org.openfitnessframework.off.catalogue.store.BlobStoreUnavailableException;
 import org.openfitnessframework.off.catalogue.store.InvalidCursorException;
@@ -46,16 +49,29 @@ public final class ArtifactRoutes {
 
   private final ArtifactStore store;
   private final PublicUrls urls;
+  private final @Nullable ReportRecords reports;
+
+  /**
+   * Creates the routes without report objects in the metadata.
+   *
+   * @param store the artifact store
+   * @param urls builder of the URLs handed out
+   */
+  public ArtifactRoutes(ArtifactStore store, PublicUrls urls) {
+    this(store, urls, null);
+  }
 
   /**
    * Creates the routes.
    *
    * @param store the artifact store
    * @param urls builder of the URLs handed out
+   * @param reports the report rows, for the report objects in the metadata
    */
-  public ArtifactRoutes(ArtifactStore store, PublicUrls urls) {
+  public ArtifactRoutes(ArtifactStore store, PublicUrls urls, @Nullable ReportRecords reports) {
     this.store = Objects.requireNonNull(store, "store");
     this.urls = Objects.requireNonNull(urls, "urls");
+    this.reports = reports;
   }
 
   /**
@@ -215,7 +231,20 @@ public final class ArtifactRoutes {
     body.put("idsTruncated", ids.size() > MAX_IDS);
     body.put("href", urls.artifactBytes(artifact.digest().hex()));
     store.publisherLabel(artifact.digest()).ifPresent(label -> body.put("publisherLabel", label));
+    ReportRecords records = reports;
+    if (records != null && artifact.type() == ArtifactType.REPORT) {
+      records.find(artifact.digest()).ifPresent(report -> body.set("report", report(report)));
+    }
     return body;
+  }
+
+  private static ObjectNode report(ReportInfo report) {
+    ObjectNode node = JSON.createObjectNode();
+    node.put("id", report.id());
+    node.put("issuer", report.issuer());
+    node.put("kid", report.kid());
+    node.put("equivocation", report.equivocation());
+    return node;
   }
 
   // --- GET /v1/artifacts?id= ---

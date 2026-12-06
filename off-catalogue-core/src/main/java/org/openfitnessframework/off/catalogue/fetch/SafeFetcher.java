@@ -103,6 +103,53 @@ public final class SafeFetcher {
    * @throws FetchException if the fetch fails or a control refuses it
    */
   public byte[] fetch(URI url, boolean plainHttp) throws FetchException {
+    return fetchDocument(url, plainHttp).body();
+  }
+
+  /** A fetched document: the body of the {@code 200} response and its media type. */
+  public static final class Document {
+    private final byte[] body;
+    private final @Nullable String contentType;
+
+    /**
+     * Creates the document.
+     *
+     * @param body the bytes
+     * @param contentType the {@code Content-Type} header, or null if there was none
+     */
+    public Document(byte[] body, @Nullable String contentType) {
+      this.body = body.clone();
+      this.contentType = contentType;
+    }
+
+    /**
+     * The body.
+     *
+     * @return a copy of the bytes
+     */
+    public byte[] body() {
+      return body.clone();
+    }
+
+    /**
+     * The {@code Content-Type} header.
+     *
+     * @return the header value, or null if there was none
+     */
+    public @Nullable String contentType() {
+      return contentType;
+    }
+  }
+
+  /**
+   * Fetches a document with its media type.
+   *
+   * @param url the URL
+   * @param plainHttp whether plain HTTP is allowed for allowlisted hosts (gateway JWKS only)
+   * @return the body and {@code Content-Type} of the {@code 200} response
+   * @throws FetchException if the fetch fails or a control refuses it
+   */
+  public Document fetchDocument(URI url, boolean plainHttp) throws FetchException {
     long deadline = System.nanoTime() + policy.timeout().toNanos();
     URI current = policy.check(url, plainHttp);
     for (int redirects = 0; ; redirects++) {
@@ -124,11 +171,17 @@ public final class SafeFetcher {
         current = policy.check(next, plainHttp);
         continue;
       }
-      if (response.status() != 200) {
-        throw new FetchException("status " + response.status());
+      int status = response.status();
+      if (status != 200) {
+        throw new FetchException("status " + status, isTemporaryStatus(status));
       }
-      return response.body();
+      return new Document(response.body(), response.contentType());
     }
+  }
+
+  /** {@code 5xx}, {@code 429} and {@code 408}: the server may answer differently later. */
+  private static boolean isTemporaryStatus(int status) {
+    return status >= 500 || status == 429 || status == 408;
   }
 
   private static boolean isRedirect(int status) {
@@ -139,11 +192,17 @@ public final class SafeFetcher {
     private final int status;
     private final @Nullable String location;
     private final byte[] body;
+    private final @Nullable String contentType;
 
-    Response(int status, @Nullable String location, byte[] body) {
+    Response(int status, @Nullable String location, byte[] body, @Nullable String contentType) {
       this.status = status;
       this.location = location;
       this.body = body;
+      this.contentType = contentType;
+    }
+
+    @Nullable String contentType() {
+      return contentType;
     }
 
     int status() {
@@ -190,11 +249,11 @@ public final class SafeFetcher {
       out.flush();
       return readResponse(new BufferedInputStream(new DeadlineInputStream(channel, deadline)));
     } catch (SocketTimeoutException e) {
-      throw new FetchException("time limit exceeded");
+      throw FetchException.temporary("time limit exceeded");
     } catch (SSLException e) {
-      throw new FetchException("TLS failed");
+      throw FetchException.temporary("TLS failed");
     } catch (IOException e) {
-      throw new FetchException("connection failed");
+      throw FetchException.temporary("connection failed");
     }
   }
 
@@ -214,15 +273,15 @@ public final class SafeFetcher {
       addresses = task.get(remainingNanos(deadline), TimeUnit.NANOSECONDS);
     } catch (TimeoutException e) {
       task.cancel(true);
-      throw new FetchException("time limit exceeded");
+      throw FetchException.temporary("time limit exceeded");
     } catch (ExecutionException e) {
-      throw new FetchException("host not found");
+      throw FetchException.temporary("host not found");
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new FetchException("interrupted");
+      throw FetchException.temporary("interrupted");
     }
     if (addresses == null || addresses.length == 0) {
-      throw new FetchException("host not found");
+      throw FetchException.temporary("host not found");
     }
     return addresses;
   }
@@ -241,11 +300,11 @@ public final class SafeFetcher {
           // nothing to release
         }
         if (remainingNanos(deadline) <= 0) {
-          throw new FetchException("time limit exceeded");
+          throw FetchException.temporary("time limit exceeded");
         }
       }
     }
-    throw new FetchException("connection failed");
+    throw FetchException.temporary("connection failed");
   }
 
   private static long remainingNanos(long deadline) {
@@ -308,10 +367,10 @@ public final class SafeFetcher {
       }
     }
     if (isRedirect(status)) {
-      return new Response(status, headers.get("location"), new byte[0]);
+      return new Response(status, headers.get("location"), new byte[0], null);
     }
     if (status != 200) {
-      return new Response(status, null, new byte[0]);
+      return new Response(status, null, new byte[0], null);
     }
     String encoding = headers.get("content-encoding");
     if (encoding != null && !encoding.equalsIgnoreCase("identity")) {
@@ -329,7 +388,7 @@ public final class SafeFetcher {
     } else {
       body = readToEnd(in);
     }
-    return new Response(status, null, body);
+    return new Response(status, null, body, headers.get("content-type"));
   }
 
   private byte[] readLength(InputStream in, @Nullable String value)
@@ -348,7 +407,7 @@ public final class SafeFetcher {
     }
     byte[] body = in.readNBytes((int) length);
     if (body.length < length) {
-      throw new FetchException("truncated response");
+      throw FetchException.temporary("truncated response");
     }
     return body;
   }
@@ -382,7 +441,7 @@ public final class SafeFetcher {
       }
       byte[] chunk = in.readNBytes((int) length);
       if (chunk.length < length) {
-        throw new FetchException("truncated response");
+        throw FetchException.temporary("truncated response");
       }
       body.write(chunk);
       if (!readLine(in, lineBudget).isEmpty()) {
@@ -398,7 +457,7 @@ public final class SafeFetcher {
     while (true) {
       int b = in.read();
       if (b < 0) {
-        throw new FetchException("truncated response");
+        throw FetchException.temporary("truncated response");
       }
       if (--budget[0] < 0 || line.length() > MAX_LINE) {
         throw new FetchException("response headers too large");
