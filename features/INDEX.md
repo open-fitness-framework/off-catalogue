@@ -9,7 +9,7 @@ Next free ID: PROJ-16
 | PROJ-1 | Conventions check | Platform | Done | [PROJ-1-conventions-check](PROJ-1-conventions-check/) |
 | PROJ-2 | CI and test environment (Java 21/25, image, PostgreSQL + MinIO in compose, minimal `serve` and `migrate`) | Platform | Done | [PROJ-2-ci-test](PROJ-2-ci-test/) |
 | PROJ-3 | Health check (`db`, `storage`, `gateway-jwks`) | Platform | Planned | [PROJ-3-health-check](PROJ-3-health-check/) |
-| PROJ-4 | Artifact store and pinned retrieval: bytes in PostgreSQL and the blob store (S3, filesystem), `/artifacts/sha256/{hex}`, resolution by id + digest | Product | Planned | [PROJ-4-artifact-store](PROJ-4-artifact-store/) |
+| PROJ-4 | Artifact store and pinned retrieval: bytes in PostgreSQL and the blob store (S3, filesystem), `/artifacts/sha256/{hex}`, resolution by id + digest | Product | Done | [PROJ-4-artifact-store](PROJ-4-artifact-store/) |
 | PROJ-5 | Gateway authentication, publisher provenance, id ownership, upload limits and upload of evidence and other artifacts | Product | Roadmap | |
 | PROJ-6 | Profile and definition publication: off-core validation, resolvable pins, immutable versions | Product | Roadmap | |
 | PROJ-7 | Report ingest: strict JWS and credential structure, issuer JWKS signature check with Section 13 controls and cache, evidence digests, equivocation flag | Product | Roadmap | |
