@@ -112,7 +112,7 @@ class OfcTest {
     };
     assertThat(ofc().execute(args)).isZero();
     assertThat(ofc().execute(args)).isZero();
-    assertThat(out.toString()).contains("Migrations applied: 1").contains("Migrations applied: 0");
+    assertThat(out.toString()).contains("Migrations applied: 2").contains("Migrations applied: 0");
   }
 
   @Test
@@ -164,7 +164,11 @@ class OfcTest {
             "--database-user",
             "ofc",
             "--database-password-file",
-            passwordFile().toString());
+            passwordFile().toString(),
+            "--blob-store",
+            "file",
+            "--blob-dir",
+            tmp.resolve("blobs").toString());
     try (ServeCommand.Running running = serve.start()) {
       int port = running.app().port();
       assertThat(Http.get(port, "/livez").statusCode()).isEqualTo(200);
@@ -183,7 +187,11 @@ class OfcTest {
             "--host",
             "127.0.0.1",
             "--database-url",
-            "jdbc:postgresql://localhost:" + closedPort() + "/ofc");
+            "jdbc:postgresql://localhost:" + closedPort() + "/ofc",
+            "--blob-store",
+            "file",
+            "--blob-dir",
+            tmp.resolve("blobs").toString());
     try (ServeCommand.Running running = serve.start()) {
       int port = running.app().port();
       assertThat(Http.get(port, "/livez").statusCode()).isEqualTo(200);
@@ -213,7 +221,11 @@ class OfcTest {
               "--host",
               "127.0.0.1",
               "--database-url",
-              url());
+              url(),
+              "--blob-store",
+              "file",
+              "--blob-dir",
+              tmp.resolve("blobs").toString());
       org.assertj.core.api.Assertions.assertThatThrownBy(serve::start)
           .isInstanceOf(RuntimeException.class);
     }
@@ -237,5 +249,144 @@ class OfcTest {
     try (HikariDataSource pool = Database.pool(options.settings(commandLine.getCommandSpec()))) {
       assertThat(new DatabaseReadiness(pool, Database.CONNECTION_TIMEOUT).isReady()).isTrue();
     }
+  }
+
+  private ServeCommand serve(String... args) {
+    ServeCommand serve = new ServeCommand();
+    String[] all = new String[args.length + 6];
+    all[0] = "--port";
+    all[1] = "0";
+    all[2] = "--host";
+    all[3] = "127.0.0.1";
+    all[4] = "--database-url";
+    all[5] = url();
+    System.arraycopy(args, 0, all, 6, args.length);
+    new CommandLine(serve).parseArgs(all);
+    return serve;
+  }
+
+  private static void assertUsageError(ServeCommand serve, String message) {
+    org.assertj.core.api.Assertions.assertThatThrownBy(serve::start)
+        .isInstanceOf(CommandLine.ParameterException.class)
+        .hasMessageContaining(message);
+  }
+
+  @Test
+  void serveNeedsABlobStore() {
+    assertUsageError(serve(), "OFC_BLOB_STORE");
+    assertUsageError(serve("--blob-store", "ftp"), "Unknown blob store");
+    assertUsageError(serve("--blob-store", "file"), "OFC_BLOB_DIR");
+  }
+
+  @Test
+  void serveRefusesABlockedBlobDirectory() throws IOException {
+    Path file = tmp.resolve("not-a-dir");
+    Files.writeString(file, "x");
+    assertUsageError(
+        serve("--blob-store", "file", "--blob-dir", file.toString()), "blob directory");
+  }
+
+  @Test
+  void serveChecksTheS3Settings() throws IOException {
+    Path secret = tmp.resolve("s3-secret");
+    Files.writeString(secret, "test-only-minio-password\n", StandardCharsets.UTF_8);
+    assertUsageError(serve("--blob-store", "s3"), "OFC_S3_BUCKET");
+    assertUsageError(serve("--blob-store", "s3", "--s3-bucket", "b"), "OFC_S3_ACCESS_KEY_ID");
+    assertUsageError(
+        serve("--blob-store", "s3", "--s3-bucket", "b", "--s3-access-key-id", "k"),
+        "OFC_S3_SECRET_ACCESS_KEY_FILE");
+    assertUsageError(
+        serve(
+            "--blob-store",
+            "s3",
+            "--s3-bucket",
+            "b",
+            "--s3-access-key-id",
+            "k",
+            "--s3-secret-access-key-file",
+            tmp.resolve("missing").toString()),
+        "secret access key file");
+    assertUsageError(
+        serve(
+            "--blob-store",
+            "s3",
+            "--s3-bucket",
+            "b",
+            "--s3-access-key-id",
+            "k",
+            "--s3-secret-access-key-file",
+            secret.toString(),
+            "--s3-endpoint",
+            "s3:9000"),
+        "Invalid S3 endpoint");
+    assertUsageError(
+        serve(
+            "--blob-store",
+            "s3",
+            "--s3-bucket",
+            "b",
+            "--s3-access-key-id",
+            "k",
+            "--s3-secret-access-key-file",
+            secret.toString(),
+            "--s3-region",
+            " "),
+        "Invalid S3 settings");
+  }
+
+  @Test
+  void serveStartsWithAnUnreachableS3Store() throws IOException, InterruptedException {
+    Path secret = tmp.resolve("s3-secret");
+    Files.writeString(secret, "test-only-minio-password", StandardCharsets.UTF_8);
+    ServeCommand serve =
+        serve(
+            "--database-user",
+            "ofc",
+            "--database-password-file",
+            passwordFile().toString(),
+            "--blob-store",
+            "S3",
+            "--s3-endpoint",
+            "http://127.0.0.1:" + closedPort(),
+            "--s3-bucket",
+            "ofc-test",
+            "--s3-access-key-id",
+            "ofc-test",
+            "--s3-secret-access-key-file",
+            secret.toString(),
+            "--s3-path-style",
+            "true",
+            "--public-base-url",
+            "https://catalogue.example.org");
+    assertThat(
+            ofc()
+                .execute(
+                    "migrate",
+                    "--database-url",
+                    url(),
+                    "--database-user",
+                    "ofc",
+                    "--database-password-file",
+                    passwordFile().toString()))
+        .isZero();
+    try (ServeCommand.Running running = serve.start()) {
+      int port = running.app().port();
+      assertThat(Http.get(port, "/livez").statusCode()).isEqualTo(200);
+      assertThat(Http.get(port, "/v1/artifacts?id=urn:a").statusCode()).isEqualTo(200);
+      assertThat(Http.get(port, "/artifacts/sha256/" + "a".repeat(64)).statusCode()).isEqualTo(404);
+    }
+  }
+
+  @Test
+  void serveRefusesAnInvalidPublicBaseUrl() {
+    assertUsageError(
+        serve(
+            "--blob-store",
+            "file",
+            "--blob-dir",
+            tmp.resolve("blobs").toString(),
+            "--public-base-url",
+            "ftp://example.org"),
+        "public base URL");
   }
 }
