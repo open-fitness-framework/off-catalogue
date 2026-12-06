@@ -10,7 +10,7 @@
 - PROJ-5 (Gateway authentication: gateway configuration and JWKS caching exist)
 
 ## Prerequisites (human)
-- [ ] List of health components in `docs/operations.md` (section "Health") confirmed: `db` (critical), `storage` (critical), `gateway-jwks` (not critical, only with a gateway)
+- [x] List of health components in `docs/operations.md` (section "Health") confirmed: `db` (critical), `storage` (critical), `gateway-jwks` (not critical, only with a gateway)
 
 ## User Stories
 - As the combined deployment's pipeline I want to check after every deploy whether the OFC is ready and runs the right commit so that I can roll back automatically on failure.
