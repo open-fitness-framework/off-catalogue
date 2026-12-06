@@ -8,9 +8,9 @@
 - PROJ-1 (Conventions check)
 
 ## Prerequisites (human)
-- [ ] GitHub Actions is allowed in the repo, including reusable workflows from `thorsten-reitz/factory-pipelines` (Settings → Actions → General)
-- [ ] GitHub Packages (GHCR) is not blocked for the repo or organization
-- [ ] Dependabot alerts and security updates are on (Settings → Code security)
+- [x] GitHub Actions is allowed in the repo, including reusable workflows from `thorsten-reitz/factory-pipelines` (Settings → Actions → General)
+- [x] GitHub Packages (GHCR) is not blocked for the repo or organization
+- [x] Dependabot alerts and security updates are on (Settings → Code security)
 
 ## User Stories
 - As the project owner I want every pull request to run all quality gates on Java 21 and 25, the image build and E2E tests against exactly the built image automatically so that I only merge tested changes.
