@@ -14,7 +14,7 @@ public final class Migrations {
    * Version of the newest migration in this build. Update it with every new migration; a unit test
    * compares it with the files in {@code db/migration}.
    */
-  public static final String LATEST_VERSION = "4";
+  public static final String LATEST_VERSION = "5";
 
   /** Flyway's history table, in the schema of the connection. */
   public static final String HISTORY_TABLE = "flyway_schema_history";
