@@ -225,8 +225,12 @@ class ReportIngestTest {
               return ingest.ingest(PUBLISHER, jws, null);
             }));
       }
+      // Both must have committed before either is read: equivocation is computed on read
+      List<ReportIngest.Ingested> done = new ArrayList<>();
       for (Future<ReportIngest.Ingested> result : results) {
-        ReportIngest.Ingested ingested = result.get();
+        done.add(result.get());
+      }
+      for (ReportIngest.Ingested ingested : done) {
         assertThat(ingested.created()).isTrue();
         assertThat(records.find(ingested.artifact().digest()).orElseThrow().equivocation())
             .isTrue();
