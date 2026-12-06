@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.open-fitness-framework</groupId>
+    <artifactId>off-catalogue-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>off-catalogue-server</artifactId>
+
+  <name>OFF Catalogue Server</name>
+  <description>HTTP adapter of the OFF Catalogue: REST API with its OpenAPI 3.1 document, gateway JWT, read-only pages, DCAT view and the ofc commands.</description>
+
+</project>

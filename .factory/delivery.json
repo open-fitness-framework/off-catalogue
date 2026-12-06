@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/thorsten-reitz/factory-pipelines/v0/schema/delivery.schema.json",
+  "project": "off-catalogue",
+  "tier": "compose",
+  "image": { "dockerfile": "Dockerfile", "platforms": ["linux/amd64"], "scan": true },
+  "environments": {
+    "test": { "e2e": true, "services": "deploy/compose.test.yml", "url": "http://localhost:8080" }
+  },
+  "state": [],
+  "backup": { "enabled": false },
+  "health": { "components": ["db", "storage", "gateway-jwks"] },
+  "observability": { "enabled": false, "metrics": false },
+  "watchdog": {
+    "provider": "none",
+    "githubProbe": { "enabled": false },
+    "externalHttp": "none"
+  },
+  "flags": { "enabled": false }
+}

@@ -1,0 +1,4 @@
+# Changes to the pipeline and the operations configuration need the review of the project owner.
+/.github/                @thorsten-reitz
+/.factory/delivery.json  @thorsten-reitz
+/deploy/                 @thorsten-reitz

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.open-fitness-framework</groupId>
+    <artifactId>off-catalogue-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>off-catalogue-e2e</artifactId>
+
+  <name>OFF Catalogue E2E</name>
+  <description>End-to-end and performance tests of the OFF Catalogue against a running instance (BASE_URL). Not published.</description>
+
+  <profiles>
+    <!--
+      The E2E tests (*E2EIT) need a running OFC. They run only when BASE_URL is set, e.g. by the
+      pipeline's test environment: BASE_URL=http://localhost:8080 ./mvnw -B -pl off-catalogue-e2e verify
+      PROJ-2 adds the first test and the test dependencies.
+    -->
+    <profile>
+      <id>e2e</id>
+      <activation>
+        <property>
+          <name>env.BASE_URL</name>
+        </property>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>e2e</id>
+                <goals>
+                  <goal>integration-test</goal>
+                  <goal>verify</goal>
+                </goals>
+                <configuration>
+                  <includes>
+                    <include>**/*E2EIT.java</include>
+                  </includes>
+                  <failIfNoTests>true</failIfNoTests>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+
+</project>

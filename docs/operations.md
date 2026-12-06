@@ -1,0 +1,160 @@
+# Operations: off-catalogue
+
+> Created by `/init` on 2026-12-06. Basis: the Software Factory operations conventions (`conventions/README.md` in the factory repo).
+> **This project does not deploy the OFC.** It delivers an OCI image. The OFC runs as part of a combined OFE + OFC + OVA deployment (its own project, not yet set up), which owns environments, hosts, secrets, backups, the authentication gateway and monitoring. This project builds everything the *application* has to provide for that: the image, migrations, health endpoints, structured logs and metrics. Every deviation is listed under "Deviations" with a reason.
+> **Never put secret values here**, only their names.
+
+## 1. Environments and placement
+
+| Environment | Host | Domain | Port (127.0.0.1) | Trigger | Data |
+|---|---|---|---|---|---|
+| test | GitHub runner (CI only) | – | – | every PR (from PROJ-2) | synthetic test data and test keys generated at test time (`deploy/compose.test.yml`, test fixtures) |
+| staging | – (combined deployment project) | – | – | – | – |
+| production | – (combined deployment project) | – | – | – | – |
+
+The test environment runs the OFC image (`ofc migrate`, then `ofc serve`, reachable at `http://localhost:8080`, container memory limit 512 MB) with PostgreSQL and MinIO. Credentials there are recognisable test values, not secrets.
+
+`ci.yml` and `delivery.yml` skip changes that touch only `docs/**`, `features/**` or `*.md` files in the repository root (`paths-ignore`, set up by PROJ-2, as in off-engine). The required checks (commit messages, secret scan) always run.
+
+Server provisioning: none.
+
+`staging` and `production` are not added to `.factory/delivery.json` in this project (no PROJ-4 or PROJ-5 platform specs here, see "Deviations").
+
+## 2. Orchestration tier
+
+- **Tier:** `compose` (required by the schema; only the CI test environment uses it).
+- **Reason:** nothing is deployed from this project. The OFC is one image with PostgreSQL and an S3-compatible store, which fits `compose` in the combined deployment as well.
+- **Target tier later:** decided by the combined deployment project.
+
+No environment runs on the factory server, so no capacity calculation is needed.
+
+## 3. State, backup and restore
+
+**State** (`state` in `.factory/delivery.json`): none in this project (`[]`, backup disabled), because nothing runs here. The application has the following state, which **the combined deployment must back up**:
+
+| Type | Name (proposed) | Content | Backup |
+|---|---|---|---|
+| postgres | `db` | bytes of reports, profiles and assertion definitions; artifact metadata, id ownership and publisher provenance (`sub`); statement and search indexes; issuer directory; equivocation, withdrawal and deletion records (tombstones) | yes. Point-in-time recovery recommended: losing up to a day means publishers must publish again, and reports from that window may be missing for evaluators until they do |
+| object store (S3 bucket) | `ofc-artifacts` | evidence and the other artifact types (methods, schemas, schema bundles, codelists, configurations) under `sha256/<hex>`, write-once | yes. Bucket versioning and object lock in **governance** mode recommended (compliance mode would make legal deletion impossible); never a lifecycle expiry |
+| volume | `ofc-blobs` | only when the filesystem blob store is used instead of S3 (development, single-host installs) | yes, if used |
+| memory | – | JWKS caches (issuers, gateway) and a short cache of health results | no: rebuilt after a restart |
+
+- **Consistency of database and bucket:** the OFC writes a blob before the database row that refers to it. Restore the bucket to the same point as the database or a later one; then every row finds its bytes, and the worst case is an unreferenced blob.
+- **Retention:**
+  - artifacts, reports and evidence are kept indefinitely, so that old decisions can be reproduced;
+  - withdrawal hides an artifact from search; pinned retrieval keeps working;
+  - deletion only for legal reasons, by an operator command (runbook below), leaving a tombstone (`410 Gone`).
+- **Backup:** not applicable here (`backup.enabled: false`); the combined deployment backs up the state marked "yes" above.
+- **Restore test:** not applicable here; owned by the combined deployment.
+- **Restic repository:** not applicable here; owned by the combined deployment.
+- **PITR:** recommended to the combined deployment (see the table).
+- **Offline copy of `RESTIC_PASSWORD`:** not applicable here; the combined deployment names it.
+- **Staging data:** not applicable here.
+
+## 4. Health
+
+Endpoints: `/livez`, `/readyz`, `/health` (only with `Authorization: Bearer <health token>`, read from `HEALTH_TOKEN_FILE`, never from an environment variable). Built by PROJ-3; PROJ-2 provides a minimal `/livez` and `/readyz` for CI.
+
+| Component | Critical | What is checked |
+|---|---|---|
+| `db` | yes | connection (`SELECT 1` with a time limit) and the newest Flyway migration in the image is applied |
+| `storage` | yes | the blob store is reachable with the configured credentials and accepts writes, checked without leaving objects behind (compatible with object lock; method decided in PROJ-3). For the filesystem store: the directory is readable and writable |
+| `gateway-jwks` | no | only with a gateway configured: the gateway's JWKS can be fetched, or a cached copy is younger than its max age |
+
+Components that are not configured are not listed in `/health`. `/readyz` fails only on `db` and `storage`: without the gateway, writes fail but reads work, so the OFC stays ready.
+
+**Dependencies that are not health components**, each with the reason:
+
+| Dependency | Why it is not checked |
+|---|---|
+| issuer JWKS endpoints (report ingest, PROJ-7) | each publisher brings a different issuer; there is no fixed target to probe. A failed fetch fails only that ingest, with a retryable problem code |
+| GHCR | release-time target of PROJ-14, not used by a running OFC |
+| secret store | the OFC never talks to a secret store; it reads mounted files |
+
+## 5. Observability and watchdog
+
+- **Logs and host metrics:** not shipped from this project (no host). The application writes JSON lines to stdout (`ts`, `level`, `event`, `requestId`, `publisher` = gateway `sub` on writes), never tokens, request bodies, key material or URL query strings, so that Grafana Alloy in the combined deployment can collect them without changes (PROJ-13).
+- **App metrics (`/metrics`):** available behind a configuration switch (Prometheus format: requests, ingest results by problem code, JWKS fetches and cache hits, query durations, pool usage), off by default, served on a management port the gateway does not route (PROJ-13). `observability.metrics` in `.factory/delivery.json` stays `false` because nothing is deployed here.
+- **Watchdog:** none in this project (`watchdog.provider: none`). Heartbeats and backup checks belong to the combined deployment.
+- **GitHub Actions probe:** off.
+- **External HTTP check:** none.
+
+Instead, for this project:
+- **CI failures on `main`** notify the maintainers through GitHub.
+- **Dependabot alerts and security updates** for Maven, GitHub Actions and Docker; the image is scanned in CI (`image.scan`).
+- **Security reports** through GitHub private vulnerability reporting (switched on by the human, section 11).
+
+## 6. Secrets
+
+No Infisical project in this project: nothing runs here. The secrets below are the **names the application reads**; the combined deployment provides them as mounted files.
+
+| Name | Purpose |
+|---|---|
+| `HEALTH_TOKEN_FILE` | path of the file with the token for `/health` (a `HEALTH_TOKEN` environment variable is refused) |
+| `OFC_DATABASE_PASSWORD_FILE` | path of the file with the PostgreSQL password |
+| `OFC_S3_SECRET_ACCESS_KEY_FILE` | path of the file with the S3 secret access key |
+
+Configuration, not secret (names proposed here, final names and the limits are set by the specs):
+- database: `OFC_DATABASE_URL` (JDBC URL without credentials), `OFC_DATABASE_USER`;
+- blob store: `OFC_BLOB_STORE` (`s3` or `file`), `OFC_S3_ENDPOINT`, `OFC_S3_REGION`, `OFC_S3_BUCKET`, `OFC_S3_ACCESS_KEY_ID`, `OFC_S3_PATH_STYLE`, `OFC_BLOB_DIR`;
+- gateway: `OFC_GATEWAY_ISSUER`, `OFC_GATEWAY_AUDIENCE`, `OFC_GATEWAY_JWKS_URL`, the publisher role claim;
+- `OFC_PUBLIC_BASE_URL`;
+- JWKS fetching (Section 13): allowlist for private hosts, an extra CA file with public CA certificates only, size and time limits;
+- upload limits (sizes per artifact and request, media-type allowlist).
+
+**Dependency on Infisical:** none in this project. The combined deployment decides how it provides the files and variables above.
+
+**Release:** the image is pushed to GHCR with the workflow's `GITHUB_TOKEN`; no further release secrets. Test keys and test tokens are generated at test time and never committed: the secret scan in `factory-verify` and CI blocks private keys, JWS and tokens in the repository.
+
+## 7. Feature flags
+
+- **OpenFeature + flagd:** not set up (`flags.enabled: false`). Optional behaviour (gateway, blob store type, metrics) is configuration, not feature flags.
+- **File:** not applicable (no `flags/flags.json`).
+
+## 8. Additional requirements
+
+| Requirement | Decision |
+|---|---|
+| Data protection (GDPR) | the only personal data is the gateway `sub`, stored as publisher provenance; uploads are not inspected; the deployment's publisher terms say evidence must not contain personal data; all stored evidence is public in v1; no request bodies in logs |
+| Untrusted input (Section 13) | strict parsing through off-core; size limits per artifact and request; media-type allowlist; uploaded content is never executed or rendered as HTML |
+| Outgoing network (Section 13) | JWKS fetching: HTTPS only, resolved addresses checked, private, loopback and link-local addresses blocked unless allowlisted, redirect, size and time limits |
+| Byte fidelity and immutability (Sections 4.3, 12) | bytes stored and served exactly as received; digests over the received bytes; write-once storage; a new version or digest never replaces an old one |
+| No trust authority (Section 12) | no API field, header, log event or page says or implies validity, trust or fitness; search returns candidates, including negative reports |
+| Authentication | no login in the OFC; gateway-signed JWT plus one role claim for writes; without a gateway the write endpoints are off; reads are public |
+| Id ownership | the first publisher (`sub`) of an artifact id owns it; reassignment is an operator step (runbook) |
+| Retention | indefinite; withdrawal hides from search; legal deletion by operator command with a tombstone |
+| Data location | EU: a requirement for the combined deployment (PostgreSQL and bucket in the EU) |
+| Availability target | none of our own; decided by the combined deployment |
+| Scale and performance | designed for 1 million reports; p95 budgets: 50 ms snapshot-binding search, 200 ms requirements search, 20 ms pinned retrieval, 200 ms ingest with cached JWKS; no sequential scan on report tables (PROJ-10) |
+| Memory | 512 MB container limit for E2E and performance tests; idle RSS ≤ 256 MB; lazy initialisation and bounded caches only |
+| Abuse controls | size limits and media types in the OFC; rate limiting at the gateway |
+
+## 9. Deviations from the convention
+
+| What | Instead of the convention | Reason | Date |
+|---|---|---|---|
+| Environments | only `test`; no staging or production | the OFC is deployed only as part of the combined OFE + OFC + OVA setup, which has its own project | 2026-12-06 |
+| Platform specs | only PROJ-1 to PROJ-3; deploy staging, production approval, backup and observability/watchdog skipped | they belong to the environment, i.e. the combined deployment project; the application side of observability is the product feature PROJ-13 | 2026-12-06 |
+| State and backup | `state: []`, backup disabled, although the application has state | nothing runs here; the state to back up is documented in section 3 for the deployment project | 2026-12-06 |
+| Health check order | PROJ-3 after PROJ-5 | its components (database, blob store, gateway) only exist then; PROJ-2 brings the minimal endpoints CI needs | 2026-12-06 |
+| Authentication | no login in the app; gateway-signed JWT | auth, OIDC and roles live in a shared gateway of the combined deployment, as for the OFE | 2026-12-06 |
+| Secrets | no Infisical project; secrets as mounted files (`…_FILE`) and `OFC_DATABASE_URL` without credentials instead of `DATABASE_URL` (`postgres` stack pack) | nothing runs here; mounted files keep secrets out of environment variables, as in off-engine | 2026-12-06 |
+| Observability and watchdog | `observability.enabled: false`, `watchdog.provider: none` | no host and no environment here; the application side (JSON logs, `/metrics`) is PROJ-13 | 2026-12-06 |
+| `/health` components | only configured components appear in `/health` | `gateway-jwks` exists only with a gateway; listing it as down when it is not used would be wrong | 2026-12-06 |
+| Factory tests | embedded PostgreSQL instead of PGlite (`postgres` stack pack) | Java stack; the job container has no Docker daemon | 2026-12-06 |
+| factory-pipelines version | `v0.3.2` instead of `v0.1.0` in the caller workflow and the `delivery-config` check | Java support (JDK from `.java-version`) exists only from v0.3.1; v0.3.2 fixes projects in the repository root. off-engine made the same change | 2026-12-06 |
+
+## 10. Runbooks
+
+- **Release (PROJ-14):** tag `v*` → image on GHCR with the version and the commit as labels. Details come with PROJ-14.
+- **Migrations:** run `ofc migrate` from the new image before switching `ofc serve` to it. Migrations follow expand/contract, so the previous image keeps working against the migrated database.
+- **Legal deletion (PROJ-12):** the operator runs the `ofc` deletion command with the digest and a reason category. It removes the bytes (for S3, every object version, with a credential that may bypass governance-mode retention) and the index rows, writes a tombstone and logs the deletion. Copies in backups are the deployment's responsibility.
+- **Ownership reassignment:** a documented database step by the operator (no API in v1); the step is described in the spec of PROJ-5.
+- **Deploy, rollback, restore, recovery on a new host, incident:** in the combined deployment project.
+
+## 11. One-time steps (human)
+
+- [ ] GitHub Actions allowed, including reusable workflows from `thorsten-reitz/factory-pipelines` (Settings → Actions → General)
+- [ ] GitHub Packages (GHCR) not blocked for the repository or organization
+- [ ] Dependabot alerts and security updates on (Settings → Code security)
+- [ ] Private vulnerability reporting on (Settings → Code security)
