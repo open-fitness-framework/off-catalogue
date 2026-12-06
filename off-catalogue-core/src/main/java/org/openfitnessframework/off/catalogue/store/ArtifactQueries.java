@@ -16,6 +16,28 @@ final class ArtifactQueries {
       "INSERT INTO artifact_id (id, digest, stored_at) VALUES (?, ?, ?)"
           + " ON CONFLICT (id, digest) DO NOTHING";
 
+  static final String INSERT_HELD_ID =
+      "INSERT INTO held_id (id, artifact_type, owner_sub, created_at) VALUES (?, ?, ?, ?)"
+          + " ON CONFLICT (id) DO NOTHING";
+
+  /** Type and owner of an id, by id. */
+  static final String HELD_ID = "SELECT artifact_type, owner_sub FROM held_id WHERE id = ?";
+
+  /** Type and owner of an id, by id, locked against reassignment until the store commits. */
+  static final String HELD_ID_FOR_SHARE = HELD_ID + " FOR SHARE";
+
+  static final String INSERT_PROVENANCE =
+      "INSERT INTO artifact_provenance (digest, publisher_sub, publisher_label, recorded_at)"
+          + " VALUES (?, ?, ?, ?) ON CONFLICT (digest) DO NOTHING";
+
+  static final String INSERT_ID_PROVENANCE =
+      "INSERT INTO artifact_id_provenance (id, digest, publisher_sub, publisher_label,"
+          + " recorded_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, digest) DO NOTHING";
+
+  /** The label recorded with the first store of a digest, by digest. */
+  static final String LABEL_OF_DIGEST =
+      "SELECT publisher_label FROM artifact_provenance WHERE digest = ?";
+
   /** By digest. */
   static final String FIND_BY_DIGEST =
       "SELECT digest, artifact_type, media_type, size, stored_at FROM artifact WHERE digest = ?";
@@ -31,8 +53,9 @@ final class ArtifactQueries {
       "SELECT id FROM artifact_id WHERE digest = ? ORDER BY id LIMIT ?";
 
   private static final String VERSIONS_SELECT =
-      "SELECT i.digest, a.artifact_type, a.media_type, a.size, i.stored_at"
+      "SELECT i.digest, a.artifact_type, a.media_type, a.size, i.stored_at, p.publisher_label"
           + " FROM artifact_id i JOIN artifact a ON a.digest = i.digest"
+          + " LEFT JOIN artifact_id_provenance p ON p.id = i.id AND p.digest = i.digest"
           + " WHERE i.id = ?";
 
   private static final String VERSIONS_ORDER = " ORDER BY i.stored_at, i.digest LIMIT ?";

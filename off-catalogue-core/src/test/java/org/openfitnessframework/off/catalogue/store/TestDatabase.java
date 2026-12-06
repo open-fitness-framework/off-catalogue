@@ -12,18 +12,18 @@ import org.openfitnessframework.off.catalogue.db.DatabaseSettings;
 import org.openfitnessframework.off.catalogue.db.Migrations;
 
 /** Embedded PostgreSQL with freshly migrated databases for the store tests. */
-final class TestDatabase implements AutoCloseable {
+public final class TestDatabase implements AutoCloseable {
 
   private static final AtomicInteger COUNTER = new AtomicInteger();
 
   private final EmbeddedPostgres postgres;
 
-  TestDatabase() throws IOException {
+  public TestDatabase() throws IOException {
     postgres = EmbeddedPostgres.builder().start();
   }
 
   /** A new, migrated database; the caller closes the pool. */
-  HikariDataSource newDatabase() throws SQLException {
+  public HikariDataSource newDatabase() throws SQLException {
     String name = "store_" + COUNTER.incrementAndGet();
     try (Connection connection = postgres.getPostgresDatabase().getConnection();
         Statement statement = connection.createStatement()) {
