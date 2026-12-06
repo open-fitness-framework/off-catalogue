@@ -11,6 +11,8 @@
   <logger name="org.openfitnessframework.off.catalogue.server.cli" level="INFO"/>
   <!-- PROJ-16 tests assert the upload events -->
   <logger name="org.openfitnessframework.off.catalogue.server.UploadRoutes" level="INFO"/>
+  <!-- PROJ-7 tests assert the report events -->
+  <logger name="org.openfitnessframework.off.catalogue.server.ReportRoutes" level="INFO"/>
   <root level="WARN">
     <appender-ref ref="STDOUT"/>
   </root>
