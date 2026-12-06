@@ -12,6 +12,7 @@ import java.util.Optional;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
+import org.openfitnessframework.off.catalogue.issuer.IssuerDirectory;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 
 /**
@@ -59,7 +60,8 @@ public final class ReportRecords {
       Sha256 digest, String id, String issuer, String kid, String payloadJcs, Instant ingestedAt) {}
 
   /**
-   * Writes the row unless the digest has one already; runs inside the store's transaction.
+   * Writes the row unless the digest has one already, and records a new row in the issuer directory
+   * (PROJ-9); runs inside the store's transaction.
    *
    * @param handle the transaction
    * @param row the row
@@ -88,6 +90,11 @@ public final class ReportRecords {
     if (inserted == 0) {
       return List.of();
     }
+    // PROJ-9: the issuer directory changes with every new report row, in the same transaction
+    IssuerDirectory.recordReport(
+        handle,
+        new IssuerDirectory.StoredReport(
+            row.digest(), row.issuer(), row.kid(), series, row.ingestedAt()));
     boolean other =
         handle
             .createQuery(ReportQueries.OTHER_PAYLOAD)
