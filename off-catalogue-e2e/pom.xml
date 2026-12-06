@@ -14,6 +14,32 @@
   <description>End-to-end and performance tests of the OFF Catalogue against a running instance (BASE_URL). Not published.</description>
 
   <dependencies>
+    <!-- Seeds the test environment's store directly (no public write path in PROJ-4) -->
+    <dependency>
+      <groupId>org.open-fitness-framework</groupId>
+      <artifactId>off-catalogue-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Blob store contract (core) and OpenAPI response contract (server) -->
+    <dependency>
+      <groupId>org.open-fitness-framework</groupId>
+      <artifactId>off-catalogue-core</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.open-fitness-framework</groupId>
+      <artifactId>off-catalogue-server</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>ch.qos.logback</groupId>
+      <artifactId>logback-classic</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>

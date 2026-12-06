@@ -34,8 +34,12 @@ final class FakeS3 implements AutoCloseable {
   volatile Mode mode = Mode.NORMAL;
 
   FakeS3(String bucket) throws IOException {
+    this(bucket, 0);
+  }
+
+  FakeS3(String bucket, int port) throws IOException {
     this.bucket = bucket;
-    server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
     server.setExecutor(Executors.newCachedThreadPool());
     server.createContext("/", this::handle);
     server.start();
@@ -88,6 +92,10 @@ final class FakeS3 implements AutoCloseable {
         case "PUT" -> put(exchange, key);
         case "GET" -> get(exchange, key);
         case "HEAD" -> head(exchange, key);
+        case "DELETE" -> {
+          objects.remove(key);
+          exchange.sendResponseHeaders(204, -1);
+        }
         default -> error(exchange, 405, "MethodNotAllowed");
       }
     }

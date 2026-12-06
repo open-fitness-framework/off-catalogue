@@ -1,0 +1,199 @@
+package org.openfitnessframework.off.catalogue.e2e;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.store.Sha256;
+import org.openfitnessframework.off.catalogue.store.StoreRequest;
+import org.openfitnessframework.off.catalogue.store.StoreResult;
+
+/**
+ * Tests that control the containers of the test environment: memory under four parallel 256 MiB
+ * downloads (AC-28) and the OFC without MinIO (AC-29). They run last, because AC-29 stops MinIO.
+ * They are skipped only outside the pipeline's compose environment ({@code SERVICES} not set).
+ */
+@Order(Integer.MAX_VALUE)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class ContainersE2EIT {
+
+  private static final long SIZE = 256L * 1024 * 1024;
+
+  @TempDir static Path temp;
+
+  @BeforeAll
+  static void onlyInTheComposeEnvironment() {
+    assumeTrue(
+        TestEnvironment.composeEnvironment(),
+        "SERVICES is not set: no compose test environment to control");
+  }
+
+  private static String state(String container) throws IOException, InterruptedException {
+    return Docker.inspect(
+        container,
+        "{{.State.Running}} {{.State.OOMKilled}} {{.RestartCount}} {{.State.StartedAt}}");
+  }
+
+  @Test
+  @Order(1)
+  void fourParallel256MiBDownloadsStayInsideTheMemoryLimit() throws Exception {
+    String ofc = Docker.container("ofc");
+    assertThat(Docker.inspect(ofc, "{{.HostConfig.Memory}}")).isEqualTo(String.valueOf(512L << 20));
+    String before = state(ofc);
+    assertThat(before).startsWith("true false 0 ");
+
+    // 256 MiB of pseudo-random bytes, unique per run, seeded directly into MinIO
+    Path file = temp.resolve("evidence.bin");
+    Random random = new Random(UUID.randomUUID().getMostSignificantBits());
+    byte[] chunk = new byte[1 << 20];
+    try (var out = Files.newOutputStream(file)) {
+      for (long written = 0; written < SIZE; written += chunk.length) {
+        random.nextBytes(chunk);
+        out.write(chunk);
+      }
+    }
+    StoreResult stored;
+    try (InputStream in = Files.newInputStream(file)) {
+      stored =
+          TestEnvironment.store()
+              .store(new StoreRequest("evidence", "application/octet-stream", null, null), in);
+    }
+    Files.delete(file);
+    Sha256 digest = stored.digest();
+    assertThat(TestEnvironment.blobStore().exists(digest)).isTrue();
+
+    String path = "/artifacts/sha256/" + digest.hex();
+    ExecutorService pool = Executors.newFixedThreadPool(4);
+    try {
+      List<Future<String>> downloads = new ArrayList<>();
+      for (int i = 0; i < 4; i++) {
+        downloads.add(pool.submit(() -> download(path)));
+      }
+      for (Future<String> download : downloads) {
+        assertThat(download.get()).isEqualTo(SIZE + " " + digest.hex());
+      }
+    } finally {
+      pool.shutdown();
+    }
+
+    // Still the same, running container: not killed for lack of memory, not restarted
+    Thread.sleep(2_000);
+    assertThat(state(ofc)).isEqualTo(before);
+  }
+
+  private static String download(String path) throws IOException, InterruptedException {
+    HttpResponse<InputStream> response =
+        Api.CLIENT.send(
+            HttpRequest.newBuilder(URI.create(TestEnvironment.baseUrl() + path))
+                .timeout(Duration.ofMinutes(5))
+                .build(),
+            HttpResponse.BodyHandlers.ofInputStream());
+    assertThat(response.statusCode()).isEqualTo(200);
+    MessageDigest md = Sha256.newMessageDigest();
+    long size = 0;
+    try (InputStream in = response.body()) {
+      byte[] buffer = new byte[64 * 1024];
+      int n;
+      while ((n = in.read(buffer)) >= 0) {
+        md.update(buffer, 0, n);
+        size += n;
+      }
+    }
+    return size + " " + Sha256.ofBytes(md.digest()).hex();
+  }
+
+  @Test
+  @Order(2)
+  void servesWhatItCanWhileMinioIsStopped() throws Exception {
+    String run = UUID.randomUUID().toString();
+    String id = "https://example.org/e2e/" + run + "/minio-down";
+    Sha256 report = seed("report", id, "report " + run, "application/json");
+    Sha256 profile = seed("profile", id, "profile " + run, "application/json");
+    Sha256 definition = seed("definition", id + "/d", "definition " + run, "application/json");
+    Sha256 method = seed("method", id, "method " + run, "text/plain");
+    Sha256 evidence = seed("evidence", id, "evidence " + run, "text/plain");
+
+    String s3 = Docker.container("s3");
+    String ofc = Docker.container("ofc");
+    Docker.run("stop", s3);
+    Docker.run("restart", ofc);
+    waitForLivez();
+    // Stays up
+    Thread.sleep(5_000);
+    assertThat(Docker.inspect(ofc, "{{.State.Running}}")).isEqualTo("true");
+    assertThat(Api.get("/livez").statusCode()).isEqualTo(200);
+
+    for (Sha256 db : List.of(report, profile, definition)) {
+      assertThat(Api.get("/artifacts/sha256/" + db.hex()).statusCode()).isEqualTo(200);
+    }
+    assertThat(Api.get("/v1/artifacts/sha256/" + method.hex()).statusCode()).isEqualTo(200);
+    assertThat(Api.get("/v1/artifacts/sha256/" + evidence.hex()).statusCode()).isEqualTo(200);
+    String q = java.net.URLEncoder.encode(id, StandardCharsets.UTF_8);
+    assertThat(Api.get("/v1/artifacts/resolve?id=" + q + "&digest=" + method.hex()).statusCode())
+        .isEqualTo(308);
+    HttpResponse<byte[]> versions = Api.get("/v1/artifacts?id=" + q);
+    assertThat(versions.statusCode()).isEqualTo(200);
+    assertThat(new String(versions.body(), StandardCharsets.UTF_8))
+        .contains(report.hex(), profile.hex(), method.hex());
+
+    for (Sha256 blob : List.of(method, evidence)) {
+      HttpResponse<byte[]> bytes = Api.get("/artifacts/sha256/" + blob.hex());
+      assertThat(bytes.statusCode()).isEqualTo(503);
+      assertThat(bytes.headers().firstValue("Retry-After")).isPresent();
+      assertThat(new String(bytes.body(), StandardCharsets.UTF_8))
+          .contains("BLOB_STORE_UNAVAILABLE");
+    }
+    String logs = Docker.run("logs", "--since", "2m", ofc);
+    assertThat(logs).contains("blob_store.unavailable").doesNotContain("test-only-minio-password");
+
+    // Leave MinIO running again (its bucket was in tmpfs; later steps do not need it)
+    Docker.run("start", s3);
+  }
+
+  private static Sha256 seed(String type, String id, String content, String mediaType)
+      throws IOException {
+    String heldUnder = "evidence".equals(type) ? null : id;
+    return TestEnvironment.store()
+        .store(
+            new StoreRequest(type, mediaType, heldUnder, null),
+            new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)))
+        .digest();
+  }
+
+  private static void waitForLivez() throws InterruptedException {
+    for (int i = 0; i < 90; i++) {
+      try {
+        if (Api.get("/livez").statusCode() == 200) {
+          return;
+        }
+      } catch (IOException e) {
+        // not listening yet
+      }
+      Thread.sleep(1_000);
+    }
+    throw new AssertionError("/livez did not answer 200 after the restart");
+  }
+}
