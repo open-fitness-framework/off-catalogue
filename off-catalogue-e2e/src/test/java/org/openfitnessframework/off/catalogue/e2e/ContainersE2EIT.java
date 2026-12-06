@@ -141,8 +141,9 @@ class ContainersE2EIT {
   void servesWhatItCanWhileMinioIsStopped() throws Exception {
     String run = UUID.randomUUID().toString();
     String id = "https://example.org/e2e/" + run + "/minio-down";
-    Sha256 report = seed("report", id, "report " + run, "application/json");
-    Sha256 profile = seed("profile", id, "profile " + run, "application/json");
+    // One artifact type per id (PROJ-5, AC-18)
+    Sha256 report = seed("report", id + "/r", "report " + run, "application/json");
+    Sha256 profile = seed("profile", id + "/p", "profile " + run, "application/json");
     Sha256 definition = seed("definition", id + "/d", "definition " + run, "application/json");
     Sha256 method = seed("method", id, "method " + run, "text/plain");
     Sha256 evidence = seed("evidence", id, "evidence " + run, "text/plain");
@@ -183,8 +184,11 @@ class ContainersE2EIT {
         .isEqualTo(308);
     HttpResponse<byte[]> versions = Api.get("/v1/artifacts?id=" + q);
     assertThat(versions.statusCode()).isEqualTo(200);
-    assertThat(new String(versions.body(), StandardCharsets.UTF_8))
-        .contains(report.hex(), profile.hex(), method.hex());
+    assertThat(new String(versions.body(), StandardCharsets.UTF_8)).contains(method.hex());
+    HttpResponse<byte[]> profiles =
+        Api.get(
+            "/v1/artifacts?id=" + java.net.URLEncoder.encode(id + "/p", StandardCharsets.UTF_8));
+    assertThat(new String(profiles.body(), StandardCharsets.UTF_8)).contains(profile.hex());
 
     for (Sha256 blob : List.of(method, evidence)) {
       HttpResponse<byte[]> bytes = Api.get("/artifacts/sha256/" + blob.hex());
