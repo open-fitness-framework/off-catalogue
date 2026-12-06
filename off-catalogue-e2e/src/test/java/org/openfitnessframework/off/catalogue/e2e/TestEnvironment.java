@@ -8,6 +8,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseSettings;
+import org.openfitnessframework.off.catalogue.server.gateway.TestGateway;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
 import org.openfitnessframework.off.catalogue.store.s3.S3BlobStore;
 import org.openfitnessframework.off.catalogue.store.s3.S3Settings;
@@ -23,6 +24,7 @@ final class TestEnvironment {
   private static final Object LOCK = new Object();
   private static @Nullable S3BlobStore blobStore;
   private static @Nullable ArtifactStore store;
+  private static @Nullable TestGateway gateway;
 
   private TestEnvironment() {}
 
@@ -34,6 +36,43 @@ final class TestEnvironment {
   static String baseUrl() {
     String url = Objects.requireNonNull(System.getenv("BASE_URL"), "BASE_URL is not set");
     return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+  }
+
+  /** The gateway issuer the OFC of the test environment expects. */
+  static String gatewayIssuer() {
+    return env("OFC_E2E_GATEWAY_ISSUER", "https://gateway.test/");
+  }
+
+  /** The gateway audience the OFC of the test environment expects. */
+  static String gatewayAudience() {
+    return env("OFC_E2E_GATEWAY_AUDIENCE", "off-catalogue-test");
+  }
+
+  /** The label claim the OFC of the test environment reads. */
+  static String gatewayLabelClaim() {
+    return env("OFC_E2E_GATEWAY_LABEL_CLAIM", "org_name");
+  }
+
+  /**
+   * The test gateway: keys generated now, their JWKS served on all interfaces of the runner (port
+   * 8099 by default), where the OFC container fetches it as {@code host.docker.internal}.
+   */
+  static TestGateway gateway() {
+    synchronized (LOCK) {
+      TestGateway existing = gateway;
+      if (existing == null) {
+        try {
+          existing = new TestGateway();
+          existing.start(
+              env("OFC_E2E_GATEWAY_BIND", "0.0.0.0"),
+              Integer.parseInt(env("OFC_E2E_GATEWAY_PORT", "8099")));
+        } catch (java.io.IOException | java.security.GeneralSecurityException e) {
+          throw new IllegalStateException("Cannot start the test gateway", e);
+        }
+        gateway = existing;
+      }
+      return existing;
+    }
   }
 
   /** True when the pipeline's compose test environment runs (its containers can be controlled). */

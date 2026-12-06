@@ -45,7 +45,7 @@
 
 ## Commands (`ofc`)
 
-- `serve`, `migrate`, the operator commands (legal deletion, PROJ-12) and `version`.
+- `serve`, `migrate`, the operator commands (`ownership reassign` and `publisher pseudonymise` from PROJ-5, legal deletion from PROJ-12) and `version`.
 - No interactive prompts. Results to stdout, diagnostics to stderr.
 - Exit codes: `0` success, `2` usage error or invalid input, `3` internal error.
 - Every option also has a configuration-file and an environment-variable form (`OFC_…`) for container use.

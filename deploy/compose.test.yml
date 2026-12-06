@@ -104,6 +104,16 @@ services:
     environment:
       <<: *ofc-environment
       PORT: "8080"
+      # Gateway (PROJ-5): the E2E tests generate the gateway keys at test time and serve their JWKS
+      # from the runner on port 8099; the container reaches the runner as host.docker.internal,
+      # a private address, hence on the fetch allowlist (plain http only for allowlisted hosts)
+      OFC_GATEWAY_ISSUER: https://gateway.test/
+      OFC_GATEWAY_AUDIENCE: off-catalogue-test
+      OFC_GATEWAY_JWKS_URL: http://host.docker.internal:8099/jwks.json
+      OFC_GATEWAY_PUBLISHER_LABEL_CLAIM: org_name
+      OFC_FETCH_ALLOWED_HOSTS: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     configs: *ofc-configs
     mem_limit: 512m
     ports:
