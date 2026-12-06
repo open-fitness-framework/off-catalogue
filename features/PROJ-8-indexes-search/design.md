@@ -184,3 +184,23 @@ backfill in `ofc migrate`, and three public read endpoints.
 - **Decision:** unknown members in the `POST` body are refused | **Alternative:** ignore them |
   **Trade-off:** a client with a misspelt filter gets a `400` instead of a broader result
   (2026-12-06)
+
+## Implementation
+
+What was built differs from the design above only in these points:
+
+- **No parallel plans in searches.** Every search transaction sets
+  `max_parallel_workers_per_gather = 0`. With parallel workers, PostgreSQL chose a parallel
+  sequential scan of `report_entry` for the issuer + statements search at 100,000 reports; without
+  them, every search shape uses its index (proven by the `EXPLAIN` tests, which apply the same
+  setting).
+- **Details per digest.** The details of a page (report entry, statements, profile entry and its
+  definitions) are read with a `LATERAL` subquery per digest of the page, fenced with `LIMIT 1` or
+  `OFFSET 0`, so the planner cannot switch to a hash join over the whole table.
+- **Backfill walks the primary key.** `ofc migrate` walks `report` and `published_version` in
+  primary-key pages of 500 and reads the content only for rows that have no index entry yet,
+  instead of one anti-join over the whole table.
+- **Issuer filter.** `issuer` is checked for length only (1 to 2048 characters, no NUL), not as a
+  URI: the stored issuer is compared as text, a value that is not a URI simply matches nothing.
+- **`POST` paging.** The `next` member of a `POST /v1/reports/search` answer is the bare cursor;
+  the client sends it back as `cursor` in the same body. There is no `Link` header for `POST`.

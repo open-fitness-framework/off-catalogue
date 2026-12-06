@@ -173,7 +173,7 @@ Configuration, not secret (names proposed here, final names and the limits are s
 ## 10. Runbooks
 
 - **Release (PROJ-14):** tag `v*` → image on GHCR with the version and the commit as labels. Details come with PROJ-14.
-- **Migrations:** run `ofc migrate` from the new image before switching `ofc serve` to it. Migrations follow expand/contract, so the previous image keeps working against the migrated database.
+- **Migrations:** run `ofc migrate` from the new image before switching `ofc serve` to it. Migrations follow expand/contract, so the previous image keeps working against the migrated database. Since PROJ-8, `ofc migrate` also writes the search index for reports and profiles stored before it (in pages of 500, idempotent, logged as `index.backfilled reports=<n> profiles=<n>`); on a large catalogue the first run after the upgrade takes correspondingly longer. If a stored document can no longer be read, the run stops with an error naming its digest.
 - **Legal deletion (PROJ-12):** the operator runs the `ofc` deletion command with the digest and a reason category. It removes the bytes (for S3, every object version, with a credential that may bypass governance-mode retention) and the index rows, writes a tombstone and logs the deletion. Copies in backups are the deployment's responsibility.
 - **Ownership reassignment (PROJ-5):** for ownership disputes, identity-provider moves and ids stored before PROJ-5 (which have no owner). Run from the image with the database settings only, like `ofc migrate`:
   - one id: `ofc ownership reassign --id <id> --to <new-sub>`;
