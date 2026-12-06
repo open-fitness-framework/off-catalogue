@@ -85,3 +85,10 @@ Yes: the endpoints are part of the OFC server.
 - **Decision:** results cached for 2 s, one run per component at a time | **Alternative:** no cache | **Trade-off:** a state change shows up to 2 s late; in return probes cannot multiply the load on PostgreSQL or S3 (2026-12-06)
 - **Decision:** newest migration version as a constant checked by a unit test | **Alternative:** scan the classpath or load Flyway in `serve` | **Trade-off:** one line to change with every new migration, but the test fails if it is forgotten; `serve` stays without Flyway (2026-12-06)
 - **Decision:** token read once at start | **Alternative:** read the file on every request | **Trade-off:** a rotated token needs a restart, as all other mounted secrets of the OFC do (2026-12-06)
+
+## Implementation
+- Built as planned: `health` package in the core (runner, three checks), `BlobStore.checkAccess()` in both stores, `HealthRoutes`, `HealthToken` and `BuildInfo` in the server, `/health` in `openapi.yaml`, the `test-health-token` step and a `/livez` healthcheck in `deploy/compose.test.yml`.
+- `DatabaseReadiness` (PROJ-2) is replaced by the `db` check; `CatalogueServer.create` now takes the health routes instead of a readiness flag.
+- `db` reports `timeout` both when a query is cancelled by its time limit and when the pool gives up waiting for a connection without a more specific cause (a database that accepts the connection but never answers); a refused connection or wrong credentials show their SQL state.
+- `ofc version` now leaves out the commit when the image was built without `GIT_COMMIT` (it printed `commit unknown` before).
+- The 401 of `/health` has an empty body and `WWW-Authenticate: Bearer`.
