@@ -62,13 +62,14 @@ class OpenApiDocumentTest {
   }
 
   @Test
-  void describesTheBearerSchemeOnlyOnThePublisherEndpoint() {
+  void describesTheBearerSchemeOnlyOnThePublisherAndUploadEndpoints() {
     JsonNode tree = JsonMapper.builder().build().readTree(OpenApiDocument.load().json());
     assertThat(tree.at("/components/securitySchemes/gatewayToken/scheme").asString())
         .isEqualTo("bearer");
     assertThat(tree.has("security")).isFalse();
     assertThat(tree.at("/paths/~1v1~1publisher/get/security/0").has("gatewayToken")).isTrue();
     assertThat(tree.at("/paths/~1v1~1artifacts/get").has("security")).isFalse();
+    assertThat(tree.at("/paths/~1v1~1artifacts/post/security/0").has("gatewayToken")).isTrue();
   }
 
   @Test

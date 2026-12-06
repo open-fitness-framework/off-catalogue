@@ -15,6 +15,8 @@ import org.openfitnessframework.off.catalogue.server.CatalogueServer;
 import org.openfitnessframework.off.catalogue.server.OpenApiDocument;
 import org.openfitnessframework.off.catalogue.server.PublicUrls;
 import org.openfitnessframework.off.catalogue.server.PublisherRoutes;
+import org.openfitnessframework.off.catalogue.server.UploadRoutes;
+import org.openfitnessframework.off.catalogue.server.upload.UploadSettings;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
 import org.openfitnessframework.off.catalogue.store.BlobStore;
 import org.slf4j.Logger;
@@ -44,6 +46,8 @@ final class ServeCommand implements Callable<Integer> {
   @Mixin BlobStoreOptions blobStore = new BlobStoreOptions();
 
   @Mixin GatewayOptions gateway = new GatewayOptions();
+
+  @Mixin UploadOptions upload = new UploadOptions();
 
   @Option(
       names = "--public-base-url",
@@ -103,6 +107,7 @@ final class ServeCommand implements Callable<Integer> {
       throw new picocli.CommandLine.ParameterException(spec.commandLine(), e.getMessage());
     }
     var databaseSettings = database.settings(spec);
+    UploadSettings uploadSettings = upload.settings(spec);
     GatewayOptions.Gateway gatewaySetup = gateway.create(spec, Clock.systemUTC());
     BlobStore blobs = blobStore.create(spec);
     HikariDataSource pool = Database.pool(databaseSettings);
@@ -112,6 +117,8 @@ final class ServeCommand implements Callable<Integer> {
             pool, blobs, Clock.systemUTC(), Path.of(System.getProperty("java.io.tmpdir")));
     ArtifactRoutes artifacts = new ArtifactRoutes(store, urls);
     PublisherRoutes publisher = new PublisherRoutes(gatewaySetup.authenticator());
+    UploadRoutes uploads =
+        new UploadRoutes(store, artifacts, urls, gatewaySetup.authenticator(), uploadSettings);
     Javalin app =
         CatalogueServer.create(
             host,
@@ -121,6 +128,7 @@ final class ServeCommand implements Callable<Integer> {
             routes -> {
               artifacts.register(routes);
               publisher.register(routes);
+              uploads.register(routes);
             });
     Running running = new Running(app, pool, blobs, gatewaySetup);
     try {
