@@ -8,7 +8,7 @@
 - None
 
 ## Prerequisites (human)
-- [ ] `docs/operations.md` and `.factory/delivery.json` from `/init` reviewed and pushed to the default branch
+- [x] `docs/operations.md` and `.factory/delivery.json` from `/init` reviewed and pushed to the default branch
 
 ## User Stories
 - As the project owner I want the factory to compare the briefing, PRD, stack, skeleton and operations docs against the operations conventions so that gaps are found before the pipelines are built.
