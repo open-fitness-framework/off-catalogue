@@ -106,6 +106,16 @@ public abstract class BlobStoreContract {
   }
 
   @Test
+  void checksAccessWithoutLeavingAnObject() {
+    BlobStore store = store();
+    store.checkAccess();
+    store.checkAccess();
+
+    // The S3 probe key: a digest nobody can produce
+    assertThat(store.exists(new Sha256("0".repeat(64)))).isFalse();
+  }
+
+  @Test
   void reportsAMissingObjectAsMissing() {
     Sha256 missing = Sha256.of(("missing-" + random.nextLong()).getBytes(StandardCharsets.UTF_8));
 

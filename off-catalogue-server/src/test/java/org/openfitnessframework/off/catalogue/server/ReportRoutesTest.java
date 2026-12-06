@@ -173,7 +173,7 @@ class ReportRoutesTest {
     return CatalogueServer.create(
             "127.0.0.1",
             0,
-            () -> true,
+            TestHealth.alwaysReady(),
             OpenApiDocument.load(),
             routes -> {
               artifacts.register(routes);

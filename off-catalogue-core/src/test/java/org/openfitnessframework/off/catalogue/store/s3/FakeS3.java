@@ -25,7 +25,9 @@ final class FakeS3 implements AutoCloseable {
     NO_SUCH_BUCKET,
     SLOW,
     SERVER_ERROR,
-    PUT_CONFLICT
+    PUT_CONFLICT,
+    /** Ignores Content-MD5 and If-Match, like a store that does not check them. */
+    IGNORE_CONDITIONS
   }
 
   private final HttpServer server;
@@ -112,6 +114,22 @@ final class FakeS3 implements AutoCloseable {
       error(exchange, 409, "ConditionalRequestConflict");
       return;
     }
+    if (mode != Mode.IGNORE_CONDITIONS) {
+      String md5 = exchange.getRequestHeaders().getFirst("Content-MD5");
+      if (md5 != null && !md5.equals(md5Base64(body))) {
+        error(exchange, 400, "BadDigest");
+        return;
+      }
+      String ifMatch = exchange.getRequestHeaders().getFirst("If-Match");
+      if (ifMatch != null) {
+        if (!objects.containsKey(key)) {
+          error(exchange, 404, "NoSuchKey");
+        } else {
+          error(exchange, 412, "PreconditionFailed");
+        }
+        return;
+      }
+    }
     if ("*".equals(exchange.getRequestHeaders().getFirst("If-None-Match"))
         && objects.putIfAbsent(key, body) != null) {
       error(exchange, 412, "PreconditionFailed");
@@ -160,6 +178,15 @@ final class FakeS3 implements AutoCloseable {
     exchange.sendResponseHeaders(status, xml.length);
     try (OutputStream out = exchange.getResponseBody()) {
       out.write(xml);
+    }
+  }
+
+  private static String md5Base64(byte[] body) {
+    try {
+      return java.util.Base64.getEncoder()
+          .encodeToString(java.security.MessageDigest.getInstance("MD5").digest(body));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
     }
   }
 

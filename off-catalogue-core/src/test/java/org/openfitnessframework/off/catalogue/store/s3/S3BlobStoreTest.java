@@ -179,4 +179,68 @@ class S3BlobStoreTest extends BlobStoreContract {
     store.close();
     store.close();
   }
+
+  @Test
+  void accessCheckPassesWithoutStoringTheProbe() {
+    store.checkAccess();
+
+    assertThat(s3.objects).isEmpty();
+  }
+
+  @Test
+  void accessCheckFailsWithWrongCredentialsOrWithoutTheBucket() {
+    s3.mode = FakeS3.Mode.ACCESS_DENIED;
+    assertThatThrownBy(store::checkAccess)
+        .isInstanceOf(BlobStoreUnavailableException.class)
+        .hasMessage("S3 error AccessDenied (HTTP 403)")
+        .satisfies(e -> assertThat(e.getMessage()).doesNotContain(SECRET));
+
+    s3.mode = FakeS3.Mode.NO_SUCH_BUCKET;
+    assertThatThrownBy(store::checkAccess)
+        .isInstanceOf(BlobStoreUnavailableException.class)
+        .hasMessage("S3 error NoSuchBucket (HTTP 404)");
+
+    s3.mode = FakeS3.Mode.SERVER_ERROR;
+    assertThatThrownBy(store::checkAccess).isInstanceOf(BlobStoreUnavailableException.class);
+  }
+
+  @Test
+  void accessCheckFailsWhenTheStoreIsUnreachable() {
+    try (S3BlobStore unreachable = new S3BlobStore(settings("http://127.0.0.1:1", "ofc-test"))) {
+      assertThatThrownBy(unreachable::checkAccess)
+          .isInstanceOf(BlobStoreUnavailableException.class)
+          .hasMessageStartingWith("S3 not reachable");
+    }
+  }
+
+  @Test
+  void accessCheckFailsWhenTheStoreIgnoresTheConditions() {
+    s3.mode = FakeS3.Mode.IGNORE_CONDITIONS;
+
+    assertThatThrownBy(store::checkAccess)
+        .isInstanceOf(BlobStoreUnavailableException.class)
+        .hasMessageContaining("stored the health probe");
+  }
+
+  @Test
+  void onlyRefusalsAfterTheAccessCheckCountAsWritable() {
+    assertThat(S3BlobStore.refusedAfterAccessCheck(s3Error(400, "BadDigest"))).isTrue();
+    assertThat(S3BlobStore.refusedAfterAccessCheck(s3Error(412, "PreconditionFailed"))).isTrue();
+    assertThat(S3BlobStore.refusedAfterAccessCheck(s3Error(404, "NoSuchKey"))).isTrue();
+    assertThat(S3BlobStore.refusedAfterAccessCheck(s3Error(404, "NoSuchBucket"))).isFalse();
+    assertThat(S3BlobStore.refusedAfterAccessCheck(s3Error(400, "InvalidRequest"))).isFalse();
+    assertThat(S3BlobStore.refusedAfterAccessCheck(s3Error(403, "AccessDenied"))).isFalse();
+    assertThat(S3BlobStore.refusedAfterAccessCheck(s3Error(500, "InternalError"))).isFalse();
+  }
+
+  private static software.amazon.awssdk.awscore.exception.AwsServiceException s3Error(
+      int status, String code) {
+    return software.amazon.awssdk.services.s3.model.S3Exception.builder()
+        .statusCode(status)
+        .awsErrorDetails(
+            software.amazon.awssdk.awscore.exception.AwsErrorDetails.builder()
+                .errorCode(code)
+                .build())
+        .build();
+  }
 }

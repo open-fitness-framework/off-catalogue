@@ -114,7 +114,7 @@ class ArtifactRoutesTest {
   private Javalin start(PublicUrls urls) {
     ArtifactRoutes routes = new ArtifactRoutes(store, urls);
     return CatalogueServer.create(
-            "127.0.0.1", 0, () -> true, OpenApiDocument.load(), routes::register)
+            "127.0.0.1", 0, TestHealth.alwaysReady(), OpenApiDocument.load(), routes::register)
         .start();
   }
 

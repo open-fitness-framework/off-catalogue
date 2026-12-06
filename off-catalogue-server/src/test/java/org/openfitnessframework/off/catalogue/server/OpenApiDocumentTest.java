@@ -44,6 +44,7 @@ class OpenApiDocumentTest {
         .containsExactlyInAnyOrder(
             "/livez",
             "/readyz",
+            "/health",
             "/openapi.json",
             "/artifacts/sha256/{hex}",
             "/v1/artifacts/resolve",
@@ -76,6 +77,11 @@ class OpenApiDocumentTest {
     assertThat(tree.at("/paths/~1v1~1artifacts/post/security/0").has("gatewayToken")).isTrue();
     assertThat(tree.at("/paths/~1v1~1definitions/post/security/0").has("gatewayToken")).isTrue();
     assertThat(tree.at("/paths/~1v1~1profiles/post/security/0").has("gatewayToken")).isTrue();
+    // /health has its own token, not the gateway's
+    assertThat(tree.at("/components/securitySchemes/healthToken/scheme").asString())
+        .isEqualTo("bearer");
+    assertThat(tree.at("/paths/~1health/get/security/0").has("healthToken")).isTrue();
+    assertThat(tree.at("/paths/~1readyz/get").has("security")).isFalse();
   }
 
   @Test

@@ -8,6 +8,9 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,13 +18,17 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.openfitnessframework.off.catalogue.db.Database;
-import org.openfitnessframework.off.catalogue.db.DatabaseReadiness;
+import org.openfitnessframework.off.catalogue.health.ComponentDownException;
+import org.openfitnessframework.off.catalogue.health.DatabaseHealth;
 import org.openfitnessframework.off.catalogue.server.Http;
 import picocli.CommandLine;
 
@@ -151,8 +158,21 @@ class OfcTest {
   }
 
   @Test
-  void serveIsReadyWithTheDatabase() throws IOException, InterruptedException {
+  void serveIsReadyOnceTheMigrationsHaveRunAndOpensHealthWithTheTokenFile() throws Exception {
+    try (Connection connection = postgres.getPostgresDatabase().getConnection();
+        Statement statement = connection.createStatement()) {
+      statement.execute("CREATE DATABASE ofc_health OWNER ofc");
+    }
+    String healthUrl = "jdbc:postgresql://localhost:" + postgres.getPort() + "/ofc_health";
+    // Generated per test run, never a fixed value
+    String token = UUID.randomUUID().toString();
+    Path tokenFile = tmp.resolve("health-token");
+    Files.writeString(tokenFile, token + "\n", StandardCharsets.UTF_8);
+    String environmentToken = UUID.randomUUID().toString();
     ServeCommand serve = new ServeCommand();
+    serve.environment =
+        Map.of(
+            "HEALTH_TOKEN", environmentToken, "OFC_VERSION", "9.8.7", "OFC_GIT_COMMIT", "c0ffee");
     new CommandLine(serve)
         .parseArgs(
             "--port",
@@ -160,7 +180,7 @@ class OfcTest {
             "--host",
             "127.0.0.1",
             "--database-url",
-            url(),
+            healthUrl,
             "--database-user",
             "ofc",
             "--database-password-file",
@@ -168,13 +188,67 @@ class OfcTest {
             "--blob-store",
             "file",
             "--blob-dir",
-            tmp.resolve("blobs").toString());
+            tmp.resolve("blobs").toString(),
+            "--health-token-file",
+            tokenFile.toString());
     try (ServeCommand.Running running = serve.start()) {
       int port = running.app().port();
       assertThat(Http.get(port, "/livez").statusCode()).isEqualTo(200);
-      assertThat(Http.get(port, "/readyz").statusCode()).isEqualTo(200);
       assertThat(Http.get(port, "/openapi.json").statusCode()).isEqualTo(200);
+      // EC-4: not migrated yet
+      assertThat(Http.get(port, "/readyz").statusCode()).isEqualTo(503);
+      HttpResponse<String> notMigrated = health(port, "Bearer " + token);
+      assertThat(notMigrated.statusCode()).isEqualTo(503);
+      assertThat(notMigrated.body())
+          .contains("\"db\":{\"status\":\"down\",\"critical\":true,\"error\":\"migration ")
+          .contains("\"storage\":{\"status\":\"up\"")
+          // No gateway configured: no gateway-jwks entry
+          .doesNotContain("gateway-jwks");
+
+      assertThat(
+              ofc()
+                  .execute(
+                      "migrate",
+                      "--database-url",
+                      healthUrl,
+                      "--database-user",
+                      "ofc",
+                      "--database-password-file",
+                      passwordFile().toString()))
+          .isZero();
+      waitForStatus(port, "/readyz", 200);
+
+      HttpResponse<String> health = health(port, "Bearer " + token);
+      assertThat(health.statusCode()).isEqualTo(200);
+      assertThat(health.body())
+          .startsWith("{\"status\":\"up\",\"version\":\"9.8.7\",\"commit\":\"c0ffee\"")
+          .doesNotContain(token)
+          .doesNotContain("test-only-db-password");
+      // AC-11: the environment variable is refused
+      assertThat(health(port, "Bearer " + environmentToken).statusCode()).isEqualTo(401);
+      assertThat(health(port, null).statusCode()).isEqualTo(401);
     }
+  }
+
+  private static HttpResponse<String> health(int port, @Nullable String authorization)
+      throws IOException, InterruptedException {
+    HttpRequest.Builder request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/health"))
+            .timeout(Duration.ofSeconds(10));
+    if (authorization != null) {
+      request.header("Authorization", authorization);
+    }
+    return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private static void waitForStatus(int port, String path, int status) throws Exception {
+    for (int i = 0; i < 50; i++) {
+      if (Http.get(port, path).statusCode() == status) {
+        return;
+      }
+      Thread.sleep(100);
+    }
+    throw new AssertionError(path + " did not answer " + status);
   }
 
   @Test
@@ -240,14 +314,17 @@ class OfcTest {
   }
 
   @Test
-  void readinessUsesThePasswordFromTheFile() throws IOException {
+  void theDatabaseCheckUsesThePasswordFromTheFile() throws Exception {
     DatabaseOptions options = new DatabaseOptions();
     options.url = url();
     options.user = "ofc";
     options.passwordFile = passwordFile();
     CommandLine commandLine = new CommandLine(new MigrateCommand());
     try (HikariDataSource pool = Database.pool(options.settings(commandLine.getCommandSpec()))) {
-      assertThat(new DatabaseReadiness(pool, Database.CONNECTION_TIMEOUT).isReady()).isTrue();
+      // Connected with the password (no authentication error), but not migrated in this test
+      org.assertj.core.api.Assertions.assertThatThrownBy(new DatabaseHealth(pool)::check)
+          .isInstanceOfSatisfying(
+              ComponentDownException.class, e -> assertThat(e.error()).startsWith("migration "));
     }
   }
 

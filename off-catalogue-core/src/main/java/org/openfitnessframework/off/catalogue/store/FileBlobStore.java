@@ -6,12 +6,16 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Blob store in a content-addressed directory: {@code <dir>/sha256/<hex>}. Bytes are written to a
@@ -19,6 +23,8 @@ import java.nio.file.StandardOpenOption;
  * name exists; so a final name only ever holds complete bytes and is never replaced.
  */
 public final class FileBlobStore implements BlobStore {
+
+  private static final byte[] PROBE = {'o', 'f', 'c'};
 
   private final Path objects;
   private final Path staging;
@@ -113,6 +119,47 @@ public final class FileBlobStore implements BlobStore {
       throw new BlobStoreUnavailableException("File blob store directory missing", true, null);
     }
     return Files.isRegularFile(path(digest));
+  }
+
+  /**
+   * Lists the object directory and writes, reads and deletes a small probe file in the staging
+   * directory; a final name is never touched.
+   */
+  @Override
+  public void checkAccess() {
+    if (!Files.isDirectory(objects) || !Files.isDirectory(staging)) {
+      throw new BlobStoreUnavailableException("File blob store directory missing", true, null);
+    }
+    try (DirectoryStream<Path> listing = Files.newDirectoryStream(objects)) {
+      // Opening the listing is the read check; nothing is read from it
+      var unused = listing.iterator().hasNext();
+    } catch (IOException | DirectoryIteratorException e) {
+      throw new BlobStoreUnavailableException("File blob store directory not readable", true, e);
+    }
+    Path probe = null;
+    try {
+      probe = Files.createTempFile(staging, "health", ".probe");
+      Files.write(probe, PROBE);
+      if (!Arrays.equals(Files.readAllBytes(probe), PROBE)) {
+        throw new BlobStoreUnavailableException(
+            "File blob store read back other bytes", false, null);
+      }
+    } catch (IOException e) {
+      throw new BlobStoreUnavailableException("File blob store directory not writable", true, e);
+    } finally {
+      deleteQuietly(probe);
+    }
+  }
+
+  private static void deleteQuietly(@Nullable Path file) {
+    if (file == null) {
+      return;
+    }
+    try {
+      Files.deleteIfExists(file);
+    } catch (IOException e) {
+      // Left in tmp/, which holds only temporary files
+    }
   }
 
   @Override

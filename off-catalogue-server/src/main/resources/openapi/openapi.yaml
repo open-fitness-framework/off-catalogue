@@ -16,7 +16,9 @@ externalDocs:
   url: https://github.com/open-fitness-framework/off-specification
 tags:
   - name: operations
-    description: Process and readiness probes for the orchestrator, and this document.
+    description: |
+      Process and readiness probes for the orchestrator, the protected health details for
+      operators, and this document.
   - name: artifacts
     description: |
       Pinned retrieval: the exact bytes of an artifact by digest, resolution of an `ArtifactRef`
@@ -65,8 +67,11 @@ paths:
       tags: [operations]
       summary: Readiness probe
       description: |
-        Answers 200 when the critical dependencies can be used, otherwise 503. The body never
-        contains details about components or errors.
+        Answers 200 when the critical components can be used: `db` (PostgreSQL answers and the
+        newest migration of the image is applied) and `storage` (the blob store is reachable and
+        accepts writes); otherwise 503. Answers within 5 seconds: a component that does not answer
+        within 3 seconds counts as down. The body never contains details about components or
+        errors; operators find them in `/health`.
       responses:
         "200":
           description: Ready to serve requests.
@@ -90,6 +95,84 @@ paths:
                 $ref: "#/components/schemas/ProbeStatus"
               example:
                 status: down
+  /health:
+    get:
+      operationId: getHealth
+      tags: [operations]
+      summary: Health of every component (operators only)
+      description: |
+        The state of every configured component, with the version and commit of the image. Needs
+        the health token (`Authorization: Bearer <token>`, the content of the file named by
+        `HEALTH_TOKEN_FILE`). Components: `db` (critical), `storage` (critical) and
+        `gateway-jwks` (not critical, only when a gateway is configured); a component that is not
+        configured is left out. Each component is checked with a time limit of 3 seconds; results
+        are reused for 2 seconds.
+
+        `status` is `down` (HTTP 503) if a critical component is down, `degraded` (HTTP 200) if
+        only a non-critical one is, otherwise `up`.
+      security:
+        - healthToken: []
+      responses:
+        "200":
+          description: Every critical component is up.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/HealthNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+              example:
+                status: degraded
+                version: 0.1.0
+                commit: 3f2c1e9a7b
+                checks:
+                  db:
+                    status: up
+                    critical: true
+                    latencyMs: 4
+                  storage:
+                    status: up
+                    critical: true
+                    latencyMs: 21
+                  gateway-jwks:
+                    status: down
+                    critical: false
+                    error: no gateway JWKS copy younger than the max age
+        "401":
+          description: |
+            The token is missing or wrong, or no health token is configured. No details.
+          headers:
+            WWW-Authenticate:
+              description: The authentication scheme.
+              required: true
+              schema:
+                type: string
+                const: Bearer
+            Cache-Control:
+              $ref: "#/components/headers/HealthNoStore"
+        "503":
+          description: A critical component is down.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/HealthNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+              example:
+                status: down
+                version: 0.1.0
+                commit: 3f2c1e9a7b
+                checks:
+                  db:
+                    status: down
+                    critical: true
+                    error: timeout
+                  storage:
+                    status: up
+                    critical: true
+                    latencyMs: 18
   /openapi.json:
     get:
       operationId: getOpenApiDocument
@@ -1119,6 +1202,12 @@ components:
         A JWT signed by the gateway of the combined deployment (`ES256` or `RS256`), sent as
         `Authorization: Bearer <token>`; never in the query string or a cookie. The publisher
         role is one configurable claim (default `roles` containing `ofc:publish`).
+    healthToken:
+      type: http
+      scheme: bearer
+      description: |
+        The health token of the deployment, sent as `Authorization: Bearer <token>`. The OFC reads
+        it from the file named by `HEALTH_TOKEN_FILE`, never from an environment variable.
   parameters:
     PathDigest:
       name: hex
@@ -1490,6 +1579,12 @@ components:
       schema:
         type: string
         const: no-store
+    HealthNoStore:
+      description: Health answers are never cached.
+      required: true
+      schema:
+        type: string
+        const: no-store
     ProblemNoStore:
       description: Problem responses are not cached.
       required: true
@@ -1535,6 +1630,62 @@ components:
         status:
           type: string
           enum: [up, down]
+    HealthStatus:
+      type: object
+      description: |
+        The health of the OFC and each configured component. Says whether a component can be
+        used; never anything about the artifacts it holds.
+      required: [status, version, commit, checks]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [up, degraded, down]
+        version:
+          type: string
+          description: The version the image was built with (`APP_VERSION`).
+        commit:
+          type: string
+          description: The commit the image was built from (`GIT_COMMIT`).
+        checks:
+          type: object
+          description: One entry per configured component, keyed by its name.
+          propertyNames:
+            enum: [db, storage, gateway-jwks]
+          additionalProperties:
+            $ref: "#/components/schemas/HealthCheck"
+    HealthCheck:
+      type: object
+      description: The result of one component's check.
+      required: [status, critical]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [up, down]
+        critical:
+          type: boolean
+          description: Whether the OFC is down (and not ready) while this component is down.
+        latencyMs:
+          type: integer
+          minimum: 0
+          description: How long the check took; only when up.
+        error:
+          type: string
+          description: Why the component is down, e.g. `timeout`; only when down.
+      oneOf:
+        - required: [latencyMs]
+          properties:
+            status:
+              const: up
+          not:
+            required: [error]
+        - required: [error]
+          properties:
+            status:
+              const: down
+          not:
+            required: [latencyMs]
     HexDigest:
       type: string
       description: SHA-256 digest, 64 lowercase hexadecimal characters.
