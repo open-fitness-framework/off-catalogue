@@ -34,10 +34,13 @@ No environment runs on the factory server, so no capacity calculation is needed.
 
 | Type | Name (proposed) | Content | Backup |
 |---|---|---|---|
-| postgres | `db` | bytes of reports, profiles and assertion definitions; artifact metadata, id ownership and publisher provenance (`sub`); statement and search indexes; issuer directory; equivocation, withdrawal and deletion records (tombstones) | yes. Point-in-time recovery recommended: losing up to a day means publishers must publish again, and reports from that window may be missing for evaluators until they do |
+| postgres | `db` | bytes of reports, profiles and assertion definitions; artifact metadata, id ownership and publisher provenance (`sub`); statement and search indexes; issuer directory; equivocation, withdrawal and deletion records (tombstones); the Flyway schema history | yes. Point-in-time recovery recommended: losing up to a day means publishers must publish again, and reports from that window may be missing for evaluators until they do |
 | object store (S3 bucket) | `ofc-artifacts` | evidence and the other artifact types (methods, schemas, schema bundles, codelists, configurations) under `sha256/<hex>`, write-once | yes. Bucket versioning and object lock in **governance** mode recommended (compliance mode would make legal deletion impossible); never a lifecycle expiry |
 | volume | `ofc-blobs` | only when the filesystem blob store is used instead of S3 (development, single-host installs) | yes, if used |
 | memory | – | JWKS caches (issuers, gateway) and a short cache of health results | no: rebuilt after a restart |
+| temporary files | – | uploads in transit while their digest is computed and they are written to the blob store (local temporary files or a staging location; the method is decided in PROJ-4) | no: an interrupted upload is repeated by the publisher; the container needs a writable temporary directory (a `tmpfs` if the root filesystem is read-only) |
+
+Logs are not state of the OFC: they go to stdout and are collected by the combined deployment (section 5).
 
 - **Consistency of database and bucket:** the OFC writes a blob before the database row that refers to it. Restore the bucket to the same point as the database or a later one; then every row finds its bytes, and the worst case is an unreferenced blob.
 - **Retention:**
@@ -70,6 +73,7 @@ Components that are not configured are not listed in `/health`. `/readyz` fails 
 | issuer JWKS endpoints (report ingest, PROJ-7) | each publisher brings a different issuer; there is no fixed target to probe. A failed fetch fails only that ingest, with a retryable problem code |
 | GHCR | release-time target of PROJ-14, not used by a running OFC |
 | secret store | the OFC never talks to a secret store; it reads mounted files |
+| Maven Central (`off-core` and the other libraries) | build time only; the image contains every library, a running OFC fetches nothing |
 
 ## 5. Observability and watchdog
 
@@ -94,6 +98,10 @@ No Infisical project in this project: nothing runs here. The secrets below are t
 | `OFC_DATABASE_PASSWORD_FILE` | path of the file with the PostgreSQL password |
 | `OFC_S3_SECRET_ACCESS_KEY_FILE` | path of the file with the S3 secret access key |
 
+A `HEALTH_TOKEN` environment variable is refused at startup (PROJ-3); the token is read only from the file named by `HEALTH_TOKEN_FILE`.
+
+**Open for PROJ-12:** legal deletion on S3 removes every object version, which needs a credential allowed to bypass governance-mode retention (runbook "Legal deletion"). Whether the deletion command uses a separate credential for this (recommended, so that `ofc serve` never holds that right) and under which `…_FILE` name is decided in the spec of PROJ-12; the name is added to the table above then.
+
 Configuration, not secret (names proposed here, final names and the limits are set by the specs):
 - database: `OFC_DATABASE_URL` (JDBC URL without credentials), `OFC_DATABASE_USER`;
 - blob store: `OFC_BLOB_STORE` (`s3` or `file`), `OFC_S3_ENDPOINT`, `OFC_S3_REGION`, `OFC_S3_BUCKET`, `OFC_S3_ACCESS_KEY_ID`, `OFC_S3_PATH_STYLE`, `OFC_BLOB_DIR`;
@@ -117,12 +125,15 @@ Configuration, not secret (names proposed here, final names and the limits are s
 |---|---|
 | Data protection (GDPR) | the only personal data is the gateway `sub`, stored as publisher provenance; uploads are not inspected; the deployment's publisher terms say evidence must not contain personal data; all stored evidence is public in v1; no request bodies in logs |
 | Untrusted input (Section 13) | strict parsing through off-core; size limits per artifact and request; media-type allowlist; uploaded content is never executed or rendered as HTML |
-| Outgoing network (Section 13) | JWKS fetching: HTTPS only, resolved addresses checked, private, loopback and link-local addresses blocked unless allowlisted, redirect, size and time limits |
+| Outgoing network (Section 13) | JWKS fetching (issuers and gateway): HTTPS only, resolved addresses checked, private, loopback and link-local addresses blocked unless allowlisted, redirect, size and time limits. Requirement for the combined deployment: if the gateway's JWKS URL is on a private network, its host goes on the allowlist (configuration, section 6); the OFC itself needs outgoing HTTPS to the internet for issuer JWKS |
+| Personal data in logs | write events carry the gateway `sub` as `publisher`; the log retention of the combined deployment (Loki) applies; no other personal data is logged |
+| Erasure requests for publisher provenance (GDPR Art. 17) | not decided in this project: how a request to erase a publisher's `sub` relates to indefinite provenance (e.g. pseudonymise the `sub`, or keep it on the basis of legitimate interest) is a product decision for the spec of PROJ-5 or PROJ-12. Until then no feature promises erasure of provenance |
 | Byte fidelity and immutability (Sections 4.3, 12) | bytes stored and served exactly as received; digests over the received bytes; write-once storage; a new version or digest never replaces an old one |
 | No trust authority (Section 12) | no API field, header, log event or page says or implies validity, trust or fitness; search returns candidates, including negative reports |
 | Authentication | no login in the OFC; gateway-signed JWT plus one role claim for writes; without a gateway the write endpoints are off; reads are public |
 | Id ownership | the first publisher (`sub`) of an artifact id owns it; reassignment is an operator step (runbook) |
 | Retention | indefinite; withdrawal hides from search; legal deletion by operator command with a tombstone |
+| Legal deletion | operator command (PROJ-12, runbook below): bytes removed from PostgreSQL and every object version from the bucket, a tombstone kept (`410 Gone`), the deletion logged. Copies in backups disappear only when the backups expire: the combined deployment documents its backup retention so that a deletion is complete within it, and object lock stays in governance mode (section 3) |
 | Data location | EU: a requirement for the combined deployment (PostgreSQL and bucket in the EU) |
 | Availability target | none of our own; decided by the combined deployment |
 | Scale and performance | designed for 1 million reports; p95 budgets: 50 ms snapshot-binding search, 200 ms requirements search, 20 ms pinned retrieval, 200 ms ingest with cached JWKS; no sequential scan on report tables (PROJ-10) |
@@ -138,7 +149,7 @@ Configuration, not secret (names proposed here, final names and the limits are s
 | State and backup | `state: []`, backup disabled, although the application has state | nothing runs here; the state to back up is documented in section 3 for the deployment project | 2026-12-06 |
 | Health check order | PROJ-3 after PROJ-5 | its components (database, blob store, gateway) only exist then; PROJ-2 brings the minimal endpoints CI needs | 2026-12-06 |
 | Authentication | no login in the app; gateway-signed JWT | auth, OIDC and roles live in a shared gateway of the combined deployment, as for the OFE | 2026-12-06 |
-| Secrets | no Infisical project; secrets as mounted files (`…_FILE`) and `OFC_DATABASE_URL` without credentials instead of `DATABASE_URL` (`postgres` stack pack) | nothing runs here; mounted files keep secrets out of environment variables, as in off-engine | 2026-12-06 |
+| Secrets | no Infisical project; secrets as mounted files (`…_FILE`, including `HEALTH_TOKEN_FILE` instead of `HEALTH_TOKEN`) and `OFC_DATABASE_URL` without credentials instead of `DATABASE_URL` (`postgres` stack pack) | nothing runs here; mounted files keep secrets out of environment variables, as in off-engine | 2026-12-06 |
 | Observability and watchdog | `observability.enabled: false`, `watchdog.provider: none` | no host and no environment here; the application side (JSON logs, `/metrics`) is PROJ-13 | 2026-12-06 |
 | `/health` components | only configured components appear in `/health` | `gateway-jwks` exists only with a gateway; listing it as down when it is not used would be wrong | 2026-12-06 |
 | Factory tests | embedded PostgreSQL instead of PGlite (`postgres` stack pack) | Java stack; the job container has no Docker daemon | 2026-12-06 |
@@ -158,3 +169,20 @@ Configuration, not secret (names proposed here, final names and the limits are s
 - [ ] GitHub Packages (GHCR) not blocked for the repository or organization
 - [ ] Dependabot alerts and security updates on (Settings → Code security)
 - [ ] Private vulnerability reporting on (Settings → Code security)
+
+## 12. Check by the factory
+
+- **Date:** 2026-12-06 (PROJ-1, issue #5)
+- **Result:** no contradiction with tier `compose` or with "this project deploys nothing", so no question to the human. `.factory/delivery.json` is valid against the schema of factory-pipelines v0.3.2 and matches this document; it is unchanged. Documentation gaps closed in this document (listed below). No secret value found in the repository (gitleaks over the whole history, no findings).
+- **Basis:** `docs/briefing.md`, `docs/PRD.md`, `docs/stack.md`, the specs of PROJ-2 and PROJ-3, `.factory/delivery.json`, `.factory/setup.json`, `.github/`, the skeleton and the Software Factory operations conventions with their `operations.en.md` template. There is no app code yet beyond the skeleton (`CatalogueInfo`), so the check is against briefing, PRD and stack.
+- **Briefing superseded by the PRD:** the briefing still names publisher accounts with API tokens and personal data (name, e-mail address) in the OFC; the PRD moved accounts to the gateway, so the only personal data here is the gateway `sub`. This document follows the PRD.
+
+| Checked item | Result |
+|---|---|
+| State | PostgreSQL `db`, S3 bucket `ofc-artifacts`, optional blob directory `ofc-blobs`, memory caches: listed with their backup decision (section 3). Added: temporary upload files (no backup, writable temporary directory needed), the Flyway schema history in `db`. `state: []` stays, reason under "Deviations" |
+| Dependencies | PostgreSQL → `db`, S3-compatible store (or blob directory) → `storage`, gateway JWKS → `gateway-jwks`: equal to `health.components`. Issuer JWKS endpoints, GHCR, secret store and (added) Maven Central documented as not checked, with reasons (section 4) |
+| Requirements | data protection, retention, network controls of Section 13, untrusted input, byte fidelity, no trust authority, authentication, id ownership, data location, availability, scale and memory: mapped (section 8). Added: legal deletion including backups, personal data in logs, the gateway JWKS on a private network, and erasure requests for provenance as an open product decision for PROJ-5 or PROJ-12 |
+| Tier | `compose` for the CI test environment only; nothing contradicts it. Data location (EU), PITR, object lock and rate limiting are requirements for the combined deployment, not for this project |
+| Secrets | `HEALTH_TOKEN_FILE`, `OFC_DATABASE_PASSWORD_FILE`, `OFC_S3_SECRET_ACCESS_KEY_FILE`; added: the refused `HEALTH_TOKEN` variable and the open deletion credential of PROJ-12 (section 6). No secret values in the repository |
+| Environments | only `test`, matching `.factory/delivery.json`. `environments.test.e2e: true` and `services: deploy/compose.test.yml` take effect with PROJ-2, which adds the compose file, the `Dockerfile` and the `e2e` command and enables the `pull_request` and `push` triggers; until then the caller workflow starts only manually |
+| Template sections | sections 1 to 11 filled in or marked "not applicable" with a reason; no placeholders or fill-in hints left |
