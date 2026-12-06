@@ -103,7 +103,8 @@ A `HEALTH_TOKEN` environment variable is refused at startup (PROJ-3); the token 
 **Open for PROJ-12:** legal deletion on S3 removes every object version, which needs a credential allowed to bypass governance-mode retention (runbook "Legal deletion"). Whether the deletion command uses a separate credential for this (recommended, so that `ofc serve` never holds that right) and under which `…_FILE` name is decided in the spec of PROJ-12; the name is added to the table above then.
 
 Configuration, not secret (names proposed here, final names and the limits are set by the specs):
-- database: `OFC_DATABASE_URL` (JDBC URL without credentials), `OFC_DATABASE_USER`;
+- HTTP and JVM (final since PROJ-2): `PORT` (default `8080`, all interfaces), `JAVA_OPTS` (default `-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError`);
+- database (final since PROJ-2): `OFC_DATABASE_URL` (JDBC URL without credentials, e.g. `jdbc:postgresql://db:5432/ofc`), `OFC_DATABASE_USER`, and the secret file `OFC_DATABASE_PASSWORD_FILE` (one trailing line break is ignored);
 - blob store: `OFC_BLOB_STORE` (`s3` or `file`), `OFC_S3_ENDPOINT`, `OFC_S3_REGION`, `OFC_S3_BUCKET`, `OFC_S3_ACCESS_KEY_ID`, `OFC_S3_PATH_STYLE`, `OFC_BLOB_DIR`;
 - gateway: `OFC_GATEWAY_ISSUER`, `OFC_GATEWAY_AUDIENCE`, `OFC_GATEWAY_JWKS_URL`, the publisher role claim;
 - `OFC_PUBLIC_BASE_URL`;
@@ -154,6 +155,7 @@ Configuration, not secret (names proposed here, final names and the limits are s
 | `/health` components | only configured components appear in `/health` | `gateway-jwks` exists only with a gateway; listing it as down when it is not used would be wrong | 2026-12-06 |
 | Factory tests | embedded PostgreSQL instead of PGlite (`postgres` stack pack) | Java stack; the job container has no Docker daemon | 2026-12-06 |
 | factory-pipelines version | `v0.3.2` instead of `v0.1.0` in the caller workflow and the `delivery-config` check | Java support (JDK from `.java-version`) exists only from v0.3.1; v0.3.2 fixes projects in the repository root. off-engine made the same change | 2026-12-06 |
+| MinIO image in the test environment | `cgr.dev/chainguard/minio` (`latest-dev`, pinned by digest) instead of `minio/minio` | MinIO no longer publishes community images on Docker Hub or Quay; Chainguard builds MinIO from source. Dependabot does not read compose files, so the digest is bumped by hand (PROJ-2) | 2026-12-06 |
 
 ## 10. Runbooks
 
