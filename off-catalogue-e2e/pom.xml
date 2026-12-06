@@ -13,11 +13,38 @@
   <name>OFF Catalogue E2E</name>
   <description>End-to-end and performance tests of the OFF Catalogue against a running instance (BASE_URL). Not published.</description>
 
+  <dependencies>
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jspecify</groupId>
+      <artifactId>jspecify</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
   <profiles>
     <!--
       The E2E tests (*E2EIT) need a running OFC. They run only when BASE_URL is set, e.g. by the
       pipeline's test environment: BASE_URL=http://localhost:8080 ./mvnw -B -pl off-catalogue-e2e verify
-      PROJ-2 adds the first test and the test dependencies.
     -->
     <profile>
       <id>e2e</id>
