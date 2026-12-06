@@ -43,19 +43,31 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
 
+      # Downloads Maven once, with retries: a network failure here must not look like a failed gate
+      - name: Maven wrapper
+        id: wrapper
+        run: |
+          for attempt in 1 2 3 4 5; do
+            ./mvnw -B -q --version && exit 0
+            echo "::warning::Maven download failed (attempt $attempt), retrying"
+            sleep $((attempt * 10))
+          done
+          exit 1
+
       # Each gate runs even if an earlier one failed, so that the summary shows every result
       - name: Format (Spotless)
         id: format
+        if: ${{ !cancelled() && steps.wrapper.outcome == 'success' }}
         run: ./mvnw -B spotless:check
 
       - name: Compile (Error Prone, NullAway, -Werror)
         id: compile
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.wrapper.outcome == 'success' }}
         run: ./mvnw -B test-compile
 
       - name: Verify (enforcer, tests, coverage)
         id: verify
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.wrapper.outcome == 'success' }}
         run: ./mvnw -B verify
 
       - name: Summary
