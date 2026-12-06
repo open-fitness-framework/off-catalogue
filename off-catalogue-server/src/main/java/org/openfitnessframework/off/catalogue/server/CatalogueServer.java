@@ -5,6 +5,7 @@ import io.javalin.compression.CompressionStrategy;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -22,6 +23,12 @@ public final class CatalogueServer {
   private static final String JSON = "application/json";
   private static final String UP = "{\"status\":\"up\"}";
   private static final String DOWN = "{\"status\":\"down\"}";
+
+  /**
+   * The longest time a request may go without progress in either direction: a stalled upload is
+   * aborted after it (PROJ-16 AC-15).
+   */
+  public static final Duration IDLE_TIMEOUT = Duration.ofSeconds(30);
 
   private CatalogueServer() {}
 
@@ -55,7 +62,29 @@ public final class CatalogueServer {
       BooleanSupplier readiness,
       OpenApiDocument openApi,
       Consumer<RoutesConfig> apiRoutes) {
+    return create(host, port, readiness, openApi, apiRoutes, IDLE_TIMEOUT);
+  }
+
+  /**
+   * Creates the server with API routes and an idle time, without starting it.
+   *
+   * @param host interface to bind, e.g. {@code 0.0.0.0}
+   * @param port port to bind, {@code 0} for a free one
+   * @param readiness tells whether the critical dependencies can be used
+   * @param openApi the OpenAPI document served at {@code /openapi.json}
+   * @param apiRoutes registers the API routes, e.g. {@link ArtifactRoutes#register}
+   * @param idleTimeout the longest time a request may go without reading or writing a byte
+   * @return the server, to be started by the caller
+   */
+  public static Javalin create(
+      String host,
+      int port,
+      BooleanSupplier readiness,
+      OpenApiDocument openApi,
+      Consumer<RoutesConfig> apiRoutes,
+      Duration idleTimeout) {
     Objects.requireNonNull(readiness, "readiness");
+    long idleMillis = idleTimeout.toMillis();
     byte[] openApiJson = openApi.json();
     return Javalin.create(config -> {
       config.startup.showJavalinBanner = false;
@@ -63,6 +92,13 @@ public final class CatalogueServer {
       config.concurrency.useVirtualThreads = true;
       config.jetty.host = host;
       config.jetty.port = port;
+      // Every blocking read or write of a request fails after this long without progress
+      config.jetty.modifyHttpConfiguration(http -> {
+        http.setIdleTimeout(idleMillis);
+        // Header values exactly as sent: Jetty's header cache otherwise hands out its own
+        // spelling of well-known values (e.g. a Content-Type stored as the media type)
+        http.setHeaderCacheCaseSensitive(true);
+      });
       // Bytes are served exactly as stored: never compressed by the OFC
       config.http.compressionStrategy = CompressionStrategy.NONE;
       // Process only: never touches a dependency

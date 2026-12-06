@@ -20,7 +20,8 @@ tags:
   - name: artifacts
     description: |
       Pinned retrieval: the exact bytes of an artifact by digest, resolution of an `ArtifactRef`
-      (id + digest), the metadata of a digest and the versions held for an id. Bytes are served
+      (id + digest), the metadata of a digest and the versions held for an id; and the upload
+      of the blob-store artifact types by publishers. Bytes are served
       exactly as stored; the catalogue makes no claims about their validity, trust or fitness.
   - name: publishers
     description: |
@@ -261,6 +262,296 @@ paths:
                         enum: [MISSING_PARAMETER, INVALID_ARTIFACT_ID, INVALID_LIMIT, INVALID_CURSOR]
         "500":
           $ref: "#/components/responses/InternalError"
+    post:
+      operationId: uploadArtifact
+      tags: [artifacts]
+      summary: Upload one evidence file, method, schema, schema bundle, codelist or configuration
+      description: |
+        The request body is the artifact: its raw bytes, stored exactly as received under their
+        SHA-256 digest, with the `Content-Type` value (parameters included) as the media type.
+        One artifact per request; no multipart, no compression, no byte ranges. The catalogue does
+        not look into the bytes: it checks size, media type and digest only, and makes no claims
+        about their validity, trust or fitness.
+
+        `report`, `profile` and `definition` are not accepted here (`422`).
+
+        Every check that does not need the bytes runs before the body is read, in this order:
+        gateway token (`503`, `401`), publisher role (`403`), query parameters (`400`, `422`),
+        `Content-Encoding` (`415`), `Content-Type` (`415`), `Content-Length` (`413`),
+        `Content-Digest` (`400`), a free upload slot (`503`), then the id's artifact type (`409`)
+        and owner (`403`). A client sending `Expect: 100-continue` gets every one of these
+        refusals before it sends the body.
+
+        **Size limits** (bytes, configurable as `OFC_UPLOAD_MAX_BYTES_<TYPE>`; a body of exactly
+        the limit is accepted):
+
+        | artifactType | default limit |
+        |---|---|
+        | `evidence` | 16777216 (16 MiB) |
+        | `schema-bundle` | 67108864 (64 MiB) |
+        | `codelist` | 16777216 (16 MiB) |
+        | `method` | 4194304 (4 MiB) |
+        | `schema` | 4194304 (4 MiB) |
+        | `configuration` | 1048576 (1 MiB) |
+
+        **Media-type allowlists** (`type/subtype`, compared case-insensitively, any parameters;
+        configurable as `OFC_UPLOAD_MEDIA_TYPES_<TYPE>`):
+
+        | artifactType | default list |
+        |---|---|
+        | `evidence` | `application/json`, `application/ld+json`, `application/geo+json`, `text/csv`, `text/plain`, `application/xml`, `application/pdf`, `application/zip`, `application/gzip`, `image/png`, `image/jpeg` |
+        | `method` | `text/markdown`, `text/plain`, `application/pdf`, `application/json` |
+        | `schema` | `application/schema+json`, `application/json`, `application/xml`, `text/turtle`, `application/ld+json` |
+        | `schema-bundle` | `application/zip`, `application/gzip`, `application/json` |
+        | `codelist` | `application/json`, `text/csv`, `application/xml`, `text/turtle`, `application/ld+json` |
+        | `configuration` | `application/json`, `application/yaml`, `text/plain` |
+
+        `text/html`, `application/xhtml+xml`, `image/svg+xml`, `text/javascript`,
+        `application/javascript` and `application/ecmascript` are active content and refused for
+        every type, whatever the configuration.
+
+        At most `OFC_UPLOAD_CONCURRENCY` uploads (default 4) run at once. An upload that sends no
+        bytes for 30 seconds, fewer bytes than its `Content-Length`, or whose client disconnects
+        is aborted and nothing is stored.
+
+        The first publisher of an id owns it; only the owner adds digests to it. An id keeps the
+        artifact type of its first publication, and a digest keeps its artifact type and media
+        type.
+      security:
+        - gatewayToken: []
+      parameters:
+        - name: artifactType
+          in: query
+          required: true
+          description: One of the six uploadable artifact types.
+          schema:
+            type: string
+            enum: [method, schema, schema-bundle, codelist, configuration, evidence]
+        - name: id
+          in: query
+          required: false
+          description: |
+            Required for every type except `evidence`, which is held by digest only and must not
+            have one. An absolute URI of at most 2048 characters, percent-encoded as a query value
+            (RFC 3986; `+` is a plus sign). The decoded value is compared exactly.
+          schema:
+            $ref: "#/components/schemas/ArtifactId"
+        - name: Content-Type
+          in: header
+          required: true
+          description: The media type of the bytes; stored exactly as sent.
+          schema:
+            type: string
+            maxLength: 255
+        - name: Content-Length
+          in: header
+          required: false
+          description: The size of the body. Over the type's limit → `413` before the body is read.
+          schema:
+            type: integer
+            minimum: 0
+        - name: Content-Digest
+          in: header
+          required: false
+          description: |
+            RFC 9530: a `sha-256` member is the expected digest of the body (`422` on mismatch);
+            members of other algorithms are ignored.
+          schema:
+            type: string
+          example: "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:"
+        - name: Content-Encoding
+          in: header
+          required: false
+          description: Only `identity`; anything else is `415`.
+          schema:
+            type: string
+            const: identity
+      requestBody:
+        required: true
+        description: The raw bytes of the artifact, at most the size limit of its type.
+        content:
+          "*/*":
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: |
+            Nothing new was recorded (the same bytes again under the same id, or the same evidence
+            again): an identical re-upload. Nothing was written.
+          headers:
+            Location:
+              description: The metadata URL of the digest, `/v1/artifacts/sha256/<hex>` (absolute with `OFC_PUBLIC_BASE_URL`).
+              required: true
+              schema:
+                type: string
+                pattern: "/v1/artifacts/sha256/[0-9a-f]{64}$"
+            Cache-Control:
+              $ref: "#/components/headers/PrivateNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactMetadata"
+        "201":
+          description: |
+            Something new was recorded: new bytes, or a new id for bytes the catalogue already
+            holds with the same artifact type and media type.
+          headers:
+            Location:
+              description: The metadata URL of the digest, `/v1/artifacts/sha256/<hex>` (absolute with `OFC_PUBLIC_BASE_URL`).
+              required: true
+              schema:
+                type: string
+                pattern: "/v1/artifacts/sha256/[0-9a-f]{64}$"
+            Cache-Control:
+              $ref: "#/components/headers/PrivateNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactMetadata"
+        "400":
+          description: |
+            `MISSING_PARAMETER`: `artifactType`, or `id` for a type other than `evidence`, is
+            missing. `INVALID_ARTIFACT_TYPE`: `artifactType` is given twice or not one of the nine
+            artifact types. `INVALID_ARTIFACT_ID`: `id` is given twice or is not an absolute URI of at
+            most 2048 characters. `ID_NOT_ALLOWED`: an `id` for `evidence`. `INVALID_CONTENT_DIGEST`:
+            `Content-Digest` is not a valid RFC 9530 dictionary, or its `sha-256` member is not a
+            32-byte byte sequence. `UPLOAD_INCOMPLETE`: the upload broke off (usually nobody receives
+            this answer); nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [MISSING_PARAMETER, INVALID_ARTIFACT_TYPE, INVALID_ARTIFACT_ID, ID_NOT_ALLOWED, INVALID_CONTENT_DIGEST, UPLOAD_INCOMPLETE]
+        "401":
+          $ref: "#/components/responses/AuthenticationFailed"
+        "403":
+          description: |
+            `PUBLISHER_ROLE_REQUIRED`: the token is valid but has no publisher role.
+            `ID_OWNED_BY_ANOTHER_PUBLISHER`: the id belongs to another publisher. `ID_WITHOUT_OWNER`:
+            the id was stored before ownership existed and has no owner yet; an operator assigns one.
+            Nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 403
+                      code:
+                        enum: [PUBLISHER_ROLE_REQUIRED, ID_OWNED_BY_ANOTHER_PUBLISHER, ID_WITHOUT_OWNER]
+        "409":
+          description: |
+            `CONFLICTING_ID_TYPE`: the id already holds artifacts of another artifact type.
+            `CONFLICTING_DIGEST`: these bytes are already held with another artifact type or another
+            media type (the media type is compared exactly, parameters included). Nothing changed.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 409
+                      code:
+                        enum: [CONFLICTING_ID_TYPE, CONFLICTING_DIGEST]
+        "413":
+          description: |
+            `UPLOAD_TOO_LARGE`: `Content-Length` announces more than the type's size limit (answered
+            before the body is read), or a body without `Content-Length` passed the limit (answered as
+            soon as it does). Nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 413
+                      code:
+                        const: UPLOAD_TOO_LARGE
+        "415":
+          description: |
+            `UNSUPPORTED_MEDIA_TYPE`: `Content-Type` is missing, malformed or not on the list of the
+            type. `ACTIVE_CONTENT_NOT_ACCEPTED`: HTML, XHTML, SVG or JavaScript. `UNSUPPORTED_CONTENT_ENCODING`:
+            a `Content-Encoding` other than `identity`. Answered before the body is read.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 415
+                      code:
+                        enum: [UNSUPPORTED_MEDIA_TYPE, ACTIVE_CONTENT_NOT_ACCEPTED, UNSUPPORTED_CONTENT_ENCODING]
+        "422":
+          description: |
+            `ARTIFACT_TYPE_NOT_ACCEPTED`: `report`, `profile` and `definition` are not uploaded
+            here. `DIGEST_MISMATCH`: the bytes do not match the `sha-256` member of `Content-Digest`;
+            nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 422
+                      code:
+                        enum: [ARTIFACT_TYPE_NOT_ACCEPTED, DIGEST_MISMATCH]
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: |
+            `GATEWAY_NOT_CONFIGURED`: no gateway is configured, so uploads are switched off (no
+            `Retry-After`). `GATEWAY_JWKS_UNAVAILABLE`: no usable copy of the gateway's keys.
+            `TOO_MANY_UPLOADS`: all upload slots are in use. `BLOB_STORE_UNAVAILABLE`: the blob store
+            cannot be used; nothing became visible. `TEMPORARY_STORAGE_UNAVAILABLE`: the upload could
+            not be buffered (e.g. the temporary directory is full); nothing was stored. Every code
+            except `GATEWAY_NOT_CONFIGURED` comes with `Retry-After`.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying; absent only with `GATEWAY_NOT_CONFIGURED`.
+              schema:
+                type: integer
+                minimum: 1
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 503
+                      code:
+                        enum: [GATEWAY_NOT_CONFIGURED, GATEWAY_JWKS_UNAVAILABLE, TOO_MANY_UPLOADS, BLOB_STORE_UNAVAILABLE, TEMPORARY_STORAGE_UNAVAILABLE]
   /v1/publisher:
     get:
       operationId: getPublisher
@@ -713,5 +1004,22 @@ components:
             - GATEWAY_JWKS_UNAVAILABLE
             - ARTIFACT_BYTES_MISSING
             - INTERNAL_ERROR
+            - INVALID_ARTIFACT_TYPE
+            - ID_NOT_ALLOWED
+            - INVALID_CONTENT_DIGEST
+            - UPLOAD_INCOMPLETE
+            - PUBLISHER_ROLE_REQUIRED
+            - ID_OWNED_BY_ANOTHER_PUBLISHER
+            - ID_WITHOUT_OWNER
+            - CONFLICTING_ID_TYPE
+            - CONFLICTING_DIGEST
+            - UPLOAD_TOO_LARGE
+            - UNSUPPORTED_MEDIA_TYPE
+            - ACTIVE_CONTENT_NOT_ACCEPTED
+            - UNSUPPORTED_CONTENT_ENCODING
+            - ARTIFACT_TYPE_NOT_ACCEPTED
+            - DIGEST_MISMATCH
+            - TOO_MANY_UPLOADS
+            - TEMPORARY_STORAGE_UNAVAILABLE
         detail:
           type: string

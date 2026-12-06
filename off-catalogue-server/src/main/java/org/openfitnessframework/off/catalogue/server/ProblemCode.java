@@ -12,16 +12,50 @@ public enum ProblemCode {
   INVALID_LIMIT(400),
   /** A cursor that is malformed or belongs to another id. */
   INVALID_CURSOR(400),
+  /** An {@code artifactType} given twice or not one of the nine artifact types. */
+  INVALID_ARTIFACT_TYPE(400),
+  /** An {@code id} given for evidence, which is held by digest only. */
+  ID_NOT_ALLOWED(400),
+  /** A {@code Content-Digest} header that is not a valid RFC 9530 dictionary. */
+  INVALID_CONTENT_DIGEST(400),
+  /** The upload broke off: client gone, body shorter than announced, or stalled. */
+  UPLOAD_INCOMPLETE(400),
   /** A missing, malformed or refused gateway token; never says which check failed. */
   AUTHENTICATION_FAILED(401),
+  /** A valid gateway token without the publisher role. */
+  PUBLISHER_ROLE_REQUIRED(403),
+  /** The id belongs to another publisher. */
+  ID_OWNED_BY_ANOTHER_PUBLISHER(403),
+  /** The id was stored before ownership existed and has no owner yet. */
+  ID_WITHOUT_OWNER(403),
   /** The catalogue does not hold the artifact (or the id + digest pair). */
   ARTIFACT_NOT_FOUND(404),
+  /** The id already holds digests of another artifact type. */
+  CONFLICTING_ID_TYPE(409),
+  /** The digest is already held with another artifact type or media type. */
+  CONFLICTING_DIGEST(409),
+  /** The body is larger than the size limit of its artifact type. */
+  UPLOAD_TOO_LARGE(413),
+  /** A {@code Content-Type} that is missing, malformed or not on the list of its type. */
+  UNSUPPORTED_MEDIA_TYPE(415),
+  /** HTML, XHTML, SVG or JavaScript: active content is never accepted. */
+  ACTIVE_CONTENT_NOT_ACCEPTED(415),
+  /** A {@code Content-Encoding} other than {@code identity}. */
+  UNSUPPORTED_CONTENT_ENCODING(415),
+  /** {@code report}, {@code profile} and {@code definition} are not uploaded here. */
+  ARTIFACT_TYPE_NOT_ACCEPTED(422),
+  /** The bytes do not match the {@code sha-256} member of {@code Content-Digest}. */
+  DIGEST_MISMATCH(422),
   /** The blob store cannot be used right now; retry later. */
   BLOB_STORE_UNAVAILABLE(503, true),
   /** No gateway is configured: authenticated endpoints (writes) are switched off. */
   GATEWAY_NOT_CONFIGURED(503),
   /** No usable copy of the gateway JWKS; retry later. */
   GATEWAY_JWKS_UNAVAILABLE(503, true),
+  /** All upload slots are in use; retry later. */
+  TOO_MANY_UPLOADS(503, true),
+  /** The temporary directory for uploads cannot be used (e.g. full); retry later. */
+  TEMPORARY_STORAGE_UNAVAILABLE(503, true),
   /** The artifact is recorded, but its bytes are missing from the blob store. */
   ARTIFACT_BYTES_MISSING(500),
   /** An unexpected error. */

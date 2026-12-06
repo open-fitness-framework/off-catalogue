@@ -9,6 +9,8 @@
   <logger name="org.openfitnessframework.off.catalogue.server.gateway" level="INFO"/>
   <logger name="org.openfitnessframework.off.catalogue.ownership" level="INFO"/>
   <logger name="org.openfitnessframework.off.catalogue.server.cli" level="INFO"/>
+  <!-- PROJ-16 tests assert the upload events -->
+  <logger name="org.openfitnessframework.off.catalogue.server.UploadRoutes" level="INFO"/>
   <root level="WARN">
     <appender-ref ref="STDOUT"/>
   </root>

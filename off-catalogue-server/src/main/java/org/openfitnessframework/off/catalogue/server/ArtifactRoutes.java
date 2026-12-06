@@ -193,7 +193,16 @@ public final class ArtifactRoutes {
   // --- GET /v1/artifacts/sha256/{hex} ---
 
   private void metadata(Context ctx) {
-    Artifact artifact = findOr404(pathDigest(ctx));
+    json(ctx, metadataBody(findOr404(pathDigest(ctx))));
+  }
+
+  /**
+   * The metadata JSON of a digest, as answered by {@code GET /v1/artifacts/sha256/{hex}}.
+   *
+   * @param artifact the artifact
+   * @return the body
+   */
+  ObjectNode metadataBody(Artifact artifact) {
     List<String> ids = store.ids(artifact.digest(), MAX_IDS + 1);
     ObjectNode body = JSON.createObjectNode();
     body.set("digest", digest(artifact.digest()));
@@ -206,7 +215,7 @@ public final class ArtifactRoutes {
     body.put("idsTruncated", ids.size() > MAX_IDS);
     body.put("href", urls.artifactBytes(artifact.digest().hex()));
     store.publisherLabel(artifact.digest()).ifPresent(label -> body.put("publisherLabel", label));
-    json(ctx, body);
+    return body;
   }
 
   // --- GET /v1/artifacts?id= ---
@@ -330,7 +339,7 @@ public final class ArtifactRoutes {
   /**
    * The single value of a parameter, null if absent; a repeated or undecodable value is invalid.
    */
-  private static @Nullable String single(QueryParameters query, String name, ProblemCode invalid) {
+  static @Nullable String single(QueryParameters query, String name, ProblemCode invalid) {
     List<@Nullable String> values = query.all(name);
     if (values.isEmpty()) {
       return null;
