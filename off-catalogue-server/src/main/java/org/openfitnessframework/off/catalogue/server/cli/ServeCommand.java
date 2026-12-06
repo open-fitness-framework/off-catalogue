@@ -15,11 +15,13 @@ import org.openfitnessframework.off.catalogue.ingest.ReportIngest;
 import org.openfitnessframework.off.catalogue.ingest.ReportRecords;
 import org.openfitnessframework.off.catalogue.issuer.IssuerDirectory;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
+import org.openfitnessframework.off.catalogue.publication.DocumentPublication;
 import org.openfitnessframework.off.catalogue.server.ArtifactRoutes;
 import org.openfitnessframework.off.catalogue.server.CatalogueServer;
 import org.openfitnessframework.off.catalogue.server.IssuerRoutes;
 import org.openfitnessframework.off.catalogue.server.OpenApiDocument;
 import org.openfitnessframework.off.catalogue.server.PublicUrls;
+import org.openfitnessframework.off.catalogue.server.PublicationRoutes;
 import org.openfitnessframework.off.catalogue.server.PublisherRoutes;
 import org.openfitnessframework.off.catalogue.server.ReportRoutes;
 import org.openfitnessframework.off.catalogue.server.UploadRoutes;
@@ -137,6 +139,9 @@ final class ServeCommand implements Callable<Integer> {
     PublisherRoutes publisher = new PublisherRoutes(gatewaySetup.authenticator());
     UploadRoutes uploads =
         new UploadRoutes(store, artifacts, urls, gatewaySetup.authenticator(), uploadSettings);
+    PublicationRoutes publications =
+        new PublicationRoutes(
+            new DocumentPublication(store), store, artifacts, urls, gatewaySetup.authenticator());
     Javalin app =
         CatalogueServer.create(
             host,
@@ -149,6 +154,7 @@ final class ServeCommand implements Callable<Integer> {
               uploads.register(routes);
               reports.register(routes);
               issuers.register(routes);
+              publications.register(routes);
             });
     Running running = new Running(app, pool, blobs, gatewaySetup);
     try {

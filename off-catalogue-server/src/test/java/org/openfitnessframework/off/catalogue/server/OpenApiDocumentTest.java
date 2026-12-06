@@ -51,6 +51,8 @@ class OpenApiDocumentTest {
             "/v1/reports",
             "/v1/artifacts",
             "/v1/issuers",
+            "/v1/definitions",
+            "/v1/profiles",
             "/v1/publisher");
   }
 
@@ -72,6 +74,8 @@ class OpenApiDocumentTest {
     assertThat(tree.at("/paths/~1v1~1publisher/get/security/0").has("gatewayToken")).isTrue();
     assertThat(tree.at("/paths/~1v1~1artifacts/get").has("security")).isFalse();
     assertThat(tree.at("/paths/~1v1~1artifacts/post/security/0").has("gatewayToken")).isTrue();
+    assertThat(tree.at("/paths/~1v1~1definitions/post/security/0").has("gatewayToken")).isTrue();
+    assertThat(tree.at("/paths/~1v1~1profiles/post/security/0").has("gatewayToken")).isTrue();
   }
 
   @Test

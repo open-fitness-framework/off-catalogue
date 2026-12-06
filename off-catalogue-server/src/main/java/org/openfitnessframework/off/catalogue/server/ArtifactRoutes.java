@@ -19,6 +19,7 @@ import org.openfitnessframework.off.catalogue.store.ArtifactStore;
 import org.openfitnessframework.off.catalogue.store.ArtifactType;
 import org.openfitnessframework.off.catalogue.store.BlobNotFoundException;
 import org.openfitnessframework.off.catalogue.store.BlobStoreUnavailableException;
+import org.openfitnessframework.off.catalogue.store.DocumentSummary;
 import org.openfitnessframework.off.catalogue.store.InvalidCursorException;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 import org.openfitnessframework.off.catalogue.store.VersionsPage;
@@ -235,6 +236,9 @@ public final class ArtifactRoutes {
     if (records != null && artifact.type() == ArtifactType.REPORT) {
       records.find(artifact.digest()).ifPresent(report -> body.set("report", report(report)));
     }
+    store
+        .summary(artifact.digest())
+        .ifPresent(summary -> body.set(summaryName(summary), summary(summary)));
     return body;
   }
 
@@ -244,6 +248,27 @@ public final class ArtifactRoutes {
     node.put("issuer", report.issuer());
     node.put("kid", report.kid());
     node.put("equivocation", report.equivocation());
+    return node;
+  }
+
+  private static String summaryName(DocumentSummary summary) {
+    return summary.type() == ArtifactType.DEFINITION ? "definition" : "profile";
+  }
+
+  /** The {@code definition} or {@code profile} object of the metadata (PROJ-6). */
+  private static ObjectNode summary(DocumentSummary summary) {
+    ObjectNode node = JSON.createObjectNode();
+    node.put("id", summary.id());
+    node.put("version", summary.version());
+    node.put("name", summary.name());
+    String kind = summary.kind();
+    if (kind != null) {
+      node.put("kind", kind);
+    }
+    String purposeId = summary.purposeId();
+    if (purposeId != null) {
+      node.putObject("purpose").put("id", purposeId);
+    }
     return node;
   }
 
@@ -298,6 +323,10 @@ public final class ArtifactRoutes {
     String label = ref.publisherLabel();
     if (label != null) {
       node.put("publisherLabel", label);
+    }
+    String version = ref.version();
+    if (version != null) {
+      node.put("version", version);
     }
     return node;
   }

@@ -160,7 +160,9 @@ public final class ReportRoutes {
             ID_NOT_ALLOWED,
             INVALID_MEDIA_TYPE,
             UNKNOWN_ARTIFACT_TYPE,
-            INVALID_EXPECTED_DIGEST ->
+            INVALID_EXPECTED_DIGEST,
+            VERSION_TAKEN,
+            INVALID_DOCUMENT ->
             new IllegalStateException("Unexpected store refusal " + e.reason());
       };
     }
