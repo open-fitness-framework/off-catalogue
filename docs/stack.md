@@ -16,7 +16,7 @@
   - Javalin 7 (brings Jetty 12), jte with Javalin's jte rendering support, picocli;
   - PostgreSQL JDBC driver, HikariCP, JDBI 3 (core and SQL object API), Flyway (loaded only by `ofc migrate`);
   - AWS SDK for Java v2, `s3` with the `url-connection-client` HTTP client (no Netty, no Apache client), path-style access configurable, checksum calculation `WHEN_REQUIRED` for compatibility with S3-compatible stores; the client is created on first use;
-  - the JDK `HttpClient` for issuer and gateway JWKS, with the network controls of Section 13 (HTTPS only, except plain HTTP for the gateway JWKS from a host on the allowlist (PROJ-5); resolved addresses checked and private, loopback and link-local addresses blocked unless allowlisted; redirect, size and time limits);
+  - the JDK's networking (`java.net` sockets and `javax.net.ssl`) for issuer and gateway JWKS, in the fetcher of PROJ-5 (`…catalogue.fetch`), with the network controls of Section 13 (HTTPS only, except plain HTTP for the gateway JWKS from a host on the allowlist (PROJ-5); resolved addresses checked and private, loopback and link-local addresses blocked unless allowlisted; the connection goes to the checked address; redirect, size and time limits). Not the JDK `HttpClient`: it cannot be pinned to the checked address (PROJ-5 design);
   - SLF4J 2.0 with Logback, JSON lines through Logback's `JsonEncoder`;
   - JSpecify (`@Nullable`).
 - **JWT / JWS:** the JDK's crypto plus strict parsers, as in off-core and off-engine; report signatures through off-core. No JOSE library at runtime; Nimbus JOSE+JWT in test scope only.
