@@ -2,7 +2,9 @@ package org.openfitnessframework.off.catalogue.server;
 
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
+import java.util.List;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Writes RFC 9457 problem responses with a stable {@code code}. */
@@ -26,6 +28,20 @@ public final class Problems {
    * @param detail English explanation, safe to show
    */
   public static void write(Context ctx, ProblemCode code, String detail) {
+    write(ctx, code, detail, List.of());
+  }
+
+  /**
+   * Writes a problem response with the violations of the input.
+   *
+   * @param ctx the request
+   * @param code the problem code
+   * @param detail English explanation, safe to show
+   * @param violations written as {@code violations} ({@code code}, {@code pointer}, {@code
+   *     message}) when not empty
+   */
+  public static void write(
+      Context ctx, ProblemCode code, String detail, List<ProblemException.Violation> violations) {
     HttpStatus status = HttpStatus.forStatus(code.status());
     ObjectNode body = JSON.createObjectNode();
     body.put("type", "about:blank");
@@ -33,6 +49,15 @@ public final class Problems {
     body.put("status", code.status());
     body.put("code", code.name());
     body.put("detail", detail);
+    if (!violations.isEmpty()) {
+      ArrayNode array = body.putArray("violations");
+      for (ProblemException.Violation violation : violations) {
+        ObjectNode item = array.addObject();
+        item.put("code", violation.code());
+        item.put("pointer", violation.pointer());
+        item.put("message", violation.message());
+      }
+    }
     ctx.status(code.status());
     ctx.header("Cache-Control", "no-store");
     if (code.retryable()) {

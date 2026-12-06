@@ -9,12 +9,17 @@ import java.util.concurrent.CountDownLatch;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseReadiness;
+import org.openfitnessframework.off.catalogue.fetch.IssuerJwksFetcher;
+import org.openfitnessframework.off.catalogue.ingest.IssuerKeys;
+import org.openfitnessframework.off.catalogue.ingest.ReportIngest;
+import org.openfitnessframework.off.catalogue.ingest.ReportRecords;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
 import org.openfitnessframework.off.catalogue.server.ArtifactRoutes;
 import org.openfitnessframework.off.catalogue.server.CatalogueServer;
 import org.openfitnessframework.off.catalogue.server.OpenApiDocument;
 import org.openfitnessframework.off.catalogue.server.PublicUrls;
 import org.openfitnessframework.off.catalogue.server.PublisherRoutes;
+import org.openfitnessframework.off.catalogue.server.ReportRoutes;
 import org.openfitnessframework.off.catalogue.server.UploadRoutes;
 import org.openfitnessframework.off.catalogue.server.upload.UploadSettings;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
@@ -115,7 +120,17 @@ final class ServeCommand implements Callable<Integer> {
     ArtifactStore store =
         new ArtifactStore(
             pool, blobs, Clock.systemUTC(), Path.of(System.getProperty("java.io.tmpdir")));
-    ArtifactRoutes artifacts = new ArtifactRoutes(store, urls);
+    ReportRecords reportRecords = new ReportRecords(pool);
+    ArtifactRoutes artifacts = new ArtifactRoutes(store, urls, reportRecords);
+    IssuerJwksFetcher issuerFetcher = new IssuerJwksFetcher(gatewaySetup.fetcher());
+    IssuerKeys issuerKeys =
+        new IssuerKeys(issuerFetcher::fetch, Clock.systemUTC(), IssuerKeys.Settings.DEFAULTS);
+    ReportRoutes reports =
+        new ReportRoutes(
+            new ReportIngest(store, reportRecords, issuerKeys, Clock.systemUTC()),
+            artifacts,
+            urls,
+            gatewaySetup.authenticator());
     PublisherRoutes publisher = new PublisherRoutes(gatewaySetup.authenticator());
     UploadRoutes uploads =
         new UploadRoutes(store, artifacts, urls, gatewaySetup.authenticator(), uploadSettings);
@@ -129,6 +144,7 @@ final class ServeCommand implements Callable<Integer> {
               artifacts.register(routes);
               publisher.register(routes);
               uploads.register(routes);
+              reports.register(routes);
             });
     Running running = new Running(app, pool, blobs, gatewaySetup);
     try {

@@ -85,9 +85,49 @@ public final class ArtifactStore {
    */
   public StoreResult store(Publisher publisher, StoreRequest request, InputStream content)
       throws IOException {
+    return store(publisher, request, content, null);
+  }
+
+  /**
+   * Work that belongs to the same transaction as a store, e.g. the report row of PROJ-7.
+   *
+   * <p>Runs after the artifact, id and provenance rows are written (or found), before the commit;
+   * an exception rolls the whole store back.
+   */
+  @FunctionalInterface
+  public interface InTransaction {
+    /**
+     * Runs inside the write transaction.
+     *
+     * @param handle the transaction's handle
+     * @param digest the digest of the stored bytes
+     * @param outcome what the store changed so far
+     */
+    void run(Handle handle, Sha256 digest, Outcome outcome);
+  }
+
+  /**
+   * Stores an artifact and runs more work in the same transaction, see {@link #store(Publisher,
+   * StoreRequest, InputStream)}.
+   *
+   * @param publisher the checked publisher (gateway {@code sub} and label)
+   * @param request type, media type, id and the expected digest
+   * @param content the bytes; read to the end, not closed
+   * @param inTransaction runs inside the write transaction, or null
+   * @return the digest and what changed
+   * @throws StoreRejectedException if the artifact is refused; nothing is stored
+   * @throws BlobStoreUnavailableException if the blob store cannot be used
+   * @throws IOException if reading the content or the temporary file fails
+   */
+  public StoreResult store(
+      Publisher publisher,
+      StoreRequest request,
+      InputStream content,
+      @Nullable InTransaction inTransaction)
+      throws IOException {
     Objects.requireNonNull(publisher, "publisher");
     try {
-      return storeChecked(publisher, request, content);
+      return storeChecked(publisher, request, content, inTransaction);
     } catch (StoreRejectedException e) {
       LOG.info(
           "artifact.store_refused reason={} publisher={}",
@@ -97,7 +137,11 @@ public final class ArtifactStore {
     }
   }
 
-  private StoreResult storeChecked(Publisher publisher, StoreRequest request, InputStream content)
+  private StoreResult storeChecked(
+      Publisher publisher,
+      StoreRequest request,
+      InputStream content,
+      @Nullable InTransaction inTransaction)
       throws IOException {
     ArtifactType type =
         ArtifactType.fromSpecName(request.artifactType())
@@ -125,7 +169,8 @@ public final class ArtifactStore {
           Reason.INVALID_EXPECTED_DIGEST,
           "The expected digest must be 64 lowercase hex characters.");
     }
-    Candidate candidate = new Candidate(publisher, type, request.mediaType(), id, expected);
+    Candidate candidate =
+        new Candidate(publisher, type, request.mediaType(), id, expected, inTransaction);
     if (id != null) {
       // Early refusal, before any bytes are written; checked again in the transaction
       jdbi.useHandle(handle -> checkHeldId(handle, ArtifactQueries.HELD_ID, candidate, id));
@@ -140,7 +185,8 @@ public final class ArtifactStore {
       ArtifactType type,
       String mediaType,
       @Nullable String id,
-      @Nullable String expected) {}
+      @Nullable String expected,
+      @Nullable InTransaction inTransaction) {}
 
   /**
    * Refuses the store if the id has another artifact type or, unless it is a report id, another
@@ -298,6 +344,10 @@ public final class ArtifactStore {
           }
           Outcome outcome =
               inserted > 0 ? Outcome.STORED : idAdded > 0 ? Outcome.ID_ADDED : Outcome.UNCHANGED;
+          InTransaction more = candidate.inTransaction();
+          if (more != null) {
+            more.run(handle, digest, outcome);
+          }
           return new StoreResult(digest, outcome);
         });
     String sub = Publisher.quote(publisher.sub());

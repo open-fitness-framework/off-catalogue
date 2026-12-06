@@ -1,15 +1,19 @@
 package org.openfitnessframework.off.catalogue.server.cli;
 
+import java.net.InetAddress;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import javax.net.ssl.SSLSocketFactory;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.fetch.FetchException;
 import org.openfitnessframework.off.catalogue.fetch.FetchPolicy;
 import org.openfitnessframework.off.catalogue.fetch.SafeFetcher;
+import org.openfitnessframework.off.catalogue.fetch.TrustedCertificates;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
 import org.openfitnessframework.off.catalogue.server.gateway.Authenticator;
 import org.openfitnessframework.off.catalogue.server.gateway.GatewaySettings;
@@ -107,8 +111,20 @@ final class GatewayOptions {
       description = "Time limit of one fetch (env OFC_FETCH_TIMEOUT, default 5s).")
   String timeout = "5s";
 
-  /** The configured gateway: its authenticator and the JWKS cache to start and stop, if any. */
-  record Gateway(Authenticator authenticator, @Nullable JwksCache cache) {}
+  @Option(
+      names = "--fetch-ca-file",
+      paramLabel = "<file>",
+      defaultValue = "${env:OFC_FETCH_CA_FILE}",
+      description =
+          "PEM file with CA certificates trusted for JWKS fetches in addition to the JDK's"
+              + " (env OFC_FETCH_CA_FILE).")
+  @Nullable String caFile;
+
+  /**
+   * The configured gateway: its authenticator, the JWKS cache to start and stop (if any), and the
+   * fetcher with the network controls, shared with the issuer JWKS fetches of PROJ-7.
+   */
+  record Gateway(Authenticator authenticator, @Nullable JwksCache cache, SafeFetcher fetcher) {}
 
   /**
    * Builds the gateway from the options; nothing is fetched here.
@@ -120,12 +136,13 @@ final class GatewayOptions {
    */
   Gateway create(CommandSpec spec, Clock clock) {
     FetchPolicy policy = fetchPolicy(spec);
+    SafeFetcher fetcher = fetcher(spec, policy);
     String iss = blankToNull(issuer);
     String aud = blankToNull(audience);
     String url = blankToNull(jwksUrl);
     if (iss == null && aud == null && url == null) {
       LOG.info("gateway.not_configured");
-      return new Gateway(Authenticator.notConfigured(), null);
+      return new Gateway(Authenticator.notConfigured(), null, fetcher);
     }
     List<String> missing = new ArrayList<>();
     if (iss == null) {
@@ -156,7 +173,6 @@ final class GatewayOptions {
     String value = roleValue.isBlank() ? GatewaySettings.DEFAULT_ROLE_VALUE : roleValue;
     GatewaySettings settings =
         new GatewaySettings(iss, aud, jwks, role, value, blankToNull(labelClaim), maxAge);
-    SafeFetcher fetcher = new SafeFetcher(policy);
     String description = FetchPolicy.describe(jwks);
     JwksCache cache =
         new JwksCache(
@@ -167,7 +183,22 @@ final class GatewayOptions {
             JwksCache.Settings.withMaxAge(maxAge));
     LOG.info("gateway.configured issuer=\"{}\" jwks={}", iss, description);
     return new Gateway(
-        Authenticator.gateway(new TokenVerifier(settings, cache::find), clock), cache);
+        Authenticator.gateway(new TokenVerifier(settings, cache::find), clock), cache, fetcher);
+  }
+
+  private SafeFetcher fetcher(CommandSpec spec, FetchPolicy policy) {
+    String file = blankToNull(caFile);
+    if (file == null) {
+      return new SafeFetcher(policy);
+    }
+    SSLSocketFactory tls;
+    try {
+      tls = TrustedCertificates.socketFactory(Path.of(file));
+    } catch (IllegalArgumentException e) {
+      throw usage(spec, "Invalid OFC_FETCH_CA_FILE: " + e.getMessage() + ".");
+    }
+    LOG.info("fetch.ca_file_loaded");
+    return new SafeFetcher(policy, InetAddress::getAllByName, tls);
   }
 
   private FetchPolicy fetchPolicy(CommandSpec spec) {
