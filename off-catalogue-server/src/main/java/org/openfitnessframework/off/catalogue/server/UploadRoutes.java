@@ -266,7 +266,7 @@ public final class UploadRoutes {
         "A " + type.specName() + " must not be larger than " + limit + " bytes.");
   }
 
-  private static ProblemException refused(StoreRejectedException e) {
+  static ProblemException refused(StoreRejectedException e) {
     return switch (e.reason()) {
       case ID_OWNED_BY_ANOTHER_PUBLISHER ->
           new ProblemException(
@@ -301,6 +301,11 @@ public final class UploadRoutes {
           new ProblemException(ProblemCode.INVALID_CONTENT_DIGEST, "Invalid Content-Digest.");
       case TOO_LARGE ->
           new ProblemException(ProblemCode.UPLOAD_TOO_LARGE, "The upload is too large.");
+      // Only profiles and definitions carry a version; they are refused before the store
+      case VERSION_TAKEN, INVALID_DOCUMENT ->
+          new ProblemException(
+              ProblemCode.ARTIFACT_TYPE_NOT_ACCEPTED,
+              "Profiles and definitions have own endpoints.");
     };
   }
 }

@@ -43,6 +43,8 @@ public enum ProblemCode {
   CONFLICTING_ID_TYPE(409),
   /** The digest is already held with another artifact type or media type. */
   CONFLICTING_DIGEST(409),
+  /** The id + version of the profile or definition is already held with other bytes. */
+  VERSION_TAKEN(409),
   /** The body is larger than the size limit of its artifact type. */
   UPLOAD_TOO_LARGE(413),
   /** A {@code Content-Type} that is missing, malformed or not on the list of its type. */
@@ -61,6 +63,16 @@ public enum ProblemCode {
   ISSUER_JWKS_UNUSABLE(422),
   /** The credential {@code id} is longer than 2048 characters or not a storable artifact id. */
   REPORT_ID_NOT_ACCEPTED(422),
+  /** off-core refuses the assertion definition; see {@code violations}. */
+  INVALID_DEFINITION(422),
+  /** off-core refuses the profile (structure or requirements); see {@code violations}. */
+  INVALID_PROFILE(422),
+  /** A requirement pins a definition the catalogue does not hold with that id and digest. */
+  UNRESOLVED_DEFINITION(422),
+  /** A profile or definition {@code version} longer than 255 characters. */
+  VERSION_TOO_LONG(422),
+  /** A profile or definition {@code id} longer than 2048 characters or not RFC 3986. */
+  ID_NOT_ACCEPTED(422),
   /** The blob store cannot be used right now; retry later. */
   BLOB_STORE_UNAVAILABLE(503, true),
   /** No gateway is configured: authenticated endpoints (writes) are switched off. */

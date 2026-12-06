@@ -36,6 +36,10 @@ tags:
     description: |
       Publishers check their gateway token before they publish. This is the one `GET` endpoint
       that needs the gateway token; every other `GET` is public.
+  - name: publication
+    description: |
+      Publication of assertion definitions and fitness profiles by publishers: one document per
+      request, checked by off-core, stored exactly as received. Published versions never change.
 paths:
   /livez:
     get:
@@ -201,7 +205,9 @@ paths:
       summary: Metadata of a digest
       description: |
         What a digest is: size, media type, artifact type, when it was first stored, the ids it
-        is held under (sorted, at most 100) and the byte URL.
+        is held under (sorted, at most 100) and the byte URL. A published definition has a
+        `definition` object, a published profile a `profile` object (id, version, name and kind
+        or purpose); other artifact types have neither.
       responses:
         "200":
           description: The metadata.
@@ -222,7 +228,8 @@ paths:
       summary: The versions (ArtifactRefs) held for an id
       description: |
         The refs the catalogue holds for exactly this id, oldest first (`storedAt`, then
-        digest), in keyset pages. An id the catalogue does not hold gives an empty list.
+        digest), in keyset pages. An id the catalogue does not hold gives an empty list. Refs of
+        profiles and definitions carry their `version`; refs of other types have none.
       parameters:
         - $ref: "#/components/parameters/QueryId"
         - name: limit
@@ -897,6 +904,174 @@ paths:
                         enum: [CONFLICTING_FILTERS, INVALID_ISSUER, INVALID_PREFIX, INVALID_LIMIT, INVALID_CURSOR]
         "500":
           $ref: "#/components/responses/InternalError"
+  /v1/definitions:
+    post:
+      operationId: publishDefinition
+      tags: [publication]
+      summary: Publish one assertion definition
+      description: |
+        The request body is one `AssertionDefinition` document (OFF 0.3 §7.1), stored exactly as
+        received under its SHA-256 digest, as artifact type `definition` under the document's
+        `id`, with the media type `application/json`. off-core reads the document with its strict
+        JSON rules and compiles its `parameterSchema` (JSON Schema draft 2020-12, no external
+        `$ref`). The catalogue makes no claims about validity, trust or fitness.
+
+        An `id` + `version` names exactly one digest: other bytes under a held version (also
+        when they differ only in formatting) are `409 VERSION_TAKEN`; the same bytes again are
+        `200`. Versions are opaque strings, compared exactly, without ordering. The first
+        publisher of an id owns it; only the owner adds versions.
+
+        The order of checks: gateway token (`503`, `401`) and publisher role (`403`) before the
+        body is read; `Content-Encoding` and `Content-Type` (`415`), `Content-Length` (`413`) and
+        `Content-Digest` (`400`), also before the body is read; then the body (`413` as soon as
+        it passes 1 MiB, `400 UPLOAD_INCOMPLETE` if it breaks off) and its digest (`422`); the
+        off-core checks of the document (`422`); `version` and `id` length (`422`); the owner and
+        artifact type of the id (`403`, `409`); a version already held with other bytes (`409`); then the store.
+      security:
+        - gatewayToken: []
+      parameters:
+        - $ref: "#/components/parameters/PublicationContentType"
+        - $ref: "#/components/parameters/PublicationContentLength"
+        - $ref: "#/components/parameters/PublicationContentDigest"
+        - $ref: "#/components/parameters/PublicationContentEncoding"
+      requestBody:
+        required: true
+        description: The raw JSON bytes of the `AssertionDefinition` document, at most 1 MiB (1048576 bytes).
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          $ref: "#/components/responses/PublicationUnchanged"
+        "201":
+          $ref: "#/components/responses/PublicationStored"
+        "400":
+          $ref: "#/components/responses/PublicationBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationFailed"
+        "403":
+          $ref: "#/components/responses/PublicationForbidden"
+        "409":
+          $ref: "#/components/responses/PublicationConflict"
+        "413":
+          $ref: "#/components/responses/PublicationTooLarge"
+        "415":
+          $ref: "#/components/responses/PublicationUnsupportedMediaType"
+        "422":
+          description: |
+            `INVALID_DEFINITION`: off-core refuses the definition, its structure or a
+            `parameterSchema` that does not compile (e.g. `INVALID_SCHEMA`,
+            `UNRESOLVABLE_SCHEMA_REFERENCE` for an external `$ref`, a strict-JSON error such as a
+            duplicate member name, a byte order mark or a trailing comma, or `INVALID_ENUM_VALUE`
+            for a document of another `type`); `violations` lists off-core's violations unchanged.
+            `VERSION_TOO_LONG`: `version` has more than 255 characters. `ID_NOT_ACCEPTED`: `id` has
+            more than 2048 characters or is not an RFC 3986 absolute URI. `DIGEST_MISMATCH`: the
+            bytes do not match the `sha-256` member of `Content-Digest`.
+            Nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 422
+                      code:
+                        enum: [DIGEST_MISMATCH, INVALID_DEFINITION, VERSION_TOO_LONG, ID_NOT_ACCEPTED]
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/GatewayUnavailable"
+  /v1/profiles:
+    post:
+      operationId: publishProfile
+      tags: [publication]
+      summary: Publish one fitness profile
+      description: |
+        The request body is one `FitnessProfile` document (OFF 0.3 §5.1), stored exactly as
+        received under its SHA-256 digest, as artifact type `profile` under the document's `id`,
+        with the media type `application/json`. off-core reads the document with its strict JSON
+        rules. Every requirement's `statement.definition` must name a definition the catalogue
+        holds with exactly that `id` + digest (publish the definitions first), and off-core
+        checks each requirement against it: `parameters` against the `parameterSchema`, the
+        expected value's type and unit (an expected value outside the definition's `range` is
+        not refused). The catalogue makes no claims about validity, trust or fitness.
+
+        Versions and ownership as for definitions.
+
+        The order of checks: gateway token (`503`, `401`) and publisher role (`403`) before the
+        body is read; `Content-Encoding` and `Content-Type` (`415`), `Content-Length` (`413`) and
+        `Content-Digest` (`400`), also before the body is read; then the body (`413` as soon as
+        it passes 1 MiB, `400 UPLOAD_INCOMPLETE` if it breaks off) and its digest (`422`); the
+        off-core checks of the document (`422`); `version` and `id` length (`422`); the owner and
+        artifact type of the id (`403`, `409`); a version already held with other bytes (`409`); the pinned definitions and the requirement check (`422`); then the store.
+      security:
+        - gatewayToken: []
+      parameters:
+        - $ref: "#/components/parameters/PublicationContentType"
+        - $ref: "#/components/parameters/PublicationContentLength"
+        - $ref: "#/components/parameters/PublicationContentDigest"
+        - $ref: "#/components/parameters/PublicationContentEncoding"
+      requestBody:
+        required: true
+        description: The raw JSON bytes of the `FitnessProfile` document, at most 1 MiB (1048576 bytes).
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          $ref: "#/components/responses/PublicationUnchanged"
+        "201":
+          $ref: "#/components/responses/PublicationStored"
+        "400":
+          $ref: "#/components/responses/PublicationBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthenticationFailed"
+        "403":
+          $ref: "#/components/responses/PublicationForbidden"
+        "409":
+          $ref: "#/components/responses/PublicationConflict"
+        "413":
+          $ref: "#/components/responses/PublicationTooLarge"
+        "415":
+          $ref: "#/components/responses/PublicationUnsupportedMediaType"
+        "422":
+          description: |
+            `INVALID_PROFILE`: off-core refuses the profile, its structure (e.g. `MISSING_MEMBER`
+            for a missing `purpose`, `DUPLICATE_LOCAL_ID` for requirement ids used twice,
+            extension members off-core does not accept, strict-JSON errors) or its requirements
+            against the pinned definitions (`SCHEMA_VIOLATION` at
+            `/requirements/<i>/statement/parameters…`, `VALUE_TYPE_MISMATCH` or `UNIT_MISMATCH` at
+            `/requirements/<i>/condition/expected`), for all requirements; `violations` lists
+            off-core's violations unchanged. `UNRESOLVED_DEFINITION`: a requirement pins a
+            definition the catalogue does not hold with that exact `id` + digest (unknown, held
+            under another id, held as another artifact type, or another version of the id);
+            `violations` has one entry per such requirement at
+            `/requirements/<i>/statement/definition`. `VERSION_TOO_LONG`, `ID_NOT_ACCEPTED`,
+            `DIGEST_MISMATCH`: as for definitions.
+            Nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 422
+                      code:
+                        enum: [DIGEST_MISMATCH, INVALID_PROFILE, UNRESOLVED_DEFINITION, VERSION_TOO_LONG, ID_NOT_ACCEPTED]
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/GatewayUnavailable"
   /v1/publisher:
     get:
       operationId: getPublisher
@@ -968,7 +1143,171 @@ components:
       description: The ETag of a cached copy; a match gives `304`.
       schema:
         type: string
+    PublicationContentType:
+      name: Content-Type
+      in: header
+      required: true
+      description: |
+        `application/json` (compared case-insensitively); the only parameter allowed is
+        `charset=utf-8`. Anything else is `415`. The stored media type is always
+        `application/json`.
+      schema:
+        type: string
+    PublicationContentLength:
+      name: Content-Length
+      in: header
+      required: false
+      description: The size of the body. Over 1 MiB (1048576 bytes) → `413` before the body is read.
+      schema:
+        type: integer
+        minimum: 0
+    PublicationContentDigest:
+      name: Content-Digest
+      in: header
+      required: false
+      description: |
+        RFC 9530: a `sha-256` member is the expected digest of the body (`422 DIGEST_MISMATCH`
+        on mismatch); members of other algorithms are ignored; an invalid header is `400`.
+      schema:
+        type: string
+    PublicationContentEncoding:
+      name: Content-Encoding
+      in: header
+      required: false
+      description: Only `identity`; anything else is `415`.
+      schema:
+        type: string
+        const: identity
   responses:
+    PublicationUnchanged:
+      description: |
+        The same bytes are already held under their id and version: an identical re-publish.
+        Nothing was written; same `Location` and body as the first answer.
+      headers:
+        Location:
+          description: The metadata URL of the digest, `/v1/artifacts/sha256/<hex>` (absolute with `OFC_PUBLIC_BASE_URL`).
+          required: true
+          schema:
+            type: string
+            pattern: "/v1/artifacts/sha256/[0-9a-f]{64}$"
+        Cache-Control:
+          $ref: "#/components/headers/PrivateNoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ArtifactMetadata"
+    PublicationStored:
+      description: |
+        The document was stored: a new version, or the first version of a new id (the caller
+        now owns the id). The metadata carries the `definition` or `profile` object.
+      headers:
+        Location:
+          description: The metadata URL of the digest, `/v1/artifacts/sha256/<hex>` (absolute with `OFC_PUBLIC_BASE_URL`).
+          required: true
+          schema:
+            type: string
+            pattern: "/v1/artifacts/sha256/[0-9a-f]{64}$"
+        Cache-Control:
+          $ref: "#/components/headers/PrivateNoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ArtifactMetadata"
+    PublicationBadRequest:
+      description: |
+        `INVALID_CONTENT_DIGEST`: `Content-Digest` is not a valid RFC 9530 dictionary, or its
+        `sha-256` member is not a 32-byte byte sequence. `UPLOAD_INCOMPLETE`: the body broke off
+        (usually nobody receives this answer). Nothing was stored.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 400
+                  code:
+                    enum: [INVALID_CONTENT_DIGEST, UPLOAD_INCOMPLETE]
+    PublicationForbidden:
+      description: |
+        `PUBLISHER_ROLE_REQUIRED`: the token is valid but has no publisher role (the body is not
+        read). `ID_OWNED_BY_ANOTHER_PUBLISHER`: the document's id belongs to another publisher
+        (also for bytes identical to a held version). `ID_WITHOUT_OWNER`: the id was stored
+        before ownership existed and has no owner yet; an operator assigns one. Nothing was
+        stored.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 403
+                  code:
+                    enum: [PUBLISHER_ROLE_REQUIRED, ID_OWNED_BY_ANOTHER_PUBLISHER, ID_WITHOUT_OWNER]
+    PublicationConflict:
+      description: |
+        `VERSION_TAKEN`: the document's `id` + `version` is already held with other bytes (also
+        when they differ only in formatting, and for the loser of two parallel first
+        publications); publish a new version. `CONFLICTING_ID_TYPE`: the id already holds
+        artifacts of another artifact type (e.g. a definition id used for a profile).
+        `CONFLICTING_DIGEST`: these exact bytes are already held as another artifact type.
+        Nothing was stored.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 409
+                  code:
+                    enum: [VERSION_TAKEN, CONFLICTING_ID_TYPE, CONFLICTING_DIGEST]
+    PublicationTooLarge:
+      description: |
+        `UPLOAD_TOO_LARGE`: `Content-Length` announces more than 1 MiB (answered before the body
+        is read), or a body without `Content-Length` passed 1 MiB (answered as soon as it does).
+        Nothing was stored.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 413
+                  code:
+                    const: UPLOAD_TOO_LARGE
+    PublicationUnsupportedMediaType:
+      description: |
+        `UNSUPPORTED_MEDIA_TYPE`: `Content-Type` is missing, not `application/json`, or has a
+        parameter other than `charset=utf-8`. `UNSUPPORTED_CONTENT_ENCODING`: a
+        `Content-Encoding` other than `identity`. Answered before the body is read.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 415
+                  code:
+                    enum: [UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_CONTENT_ENCODING]
     ArtifactBytes:
       description: The exact stored bytes (no body for `HEAD`).
       headers:
@@ -1258,6 +1597,56 @@ components:
           $ref: "#/components/schemas/PublisherLabel"
         report:
           $ref: "#/components/schemas/ReportObject"
+        definition:
+          $ref: "#/components/schemas/DefinitionSummary"
+        profile:
+          $ref: "#/components/schemas/ProfileSummary"
+    DocumentVersion:
+      type: string
+      description: |
+        The `version` of a published profile or definition: an opaque string of 1 to 255
+        characters, compared exactly, without ordering. An `id` + `version` names one digest.
+      minLength: 1
+      maxLength: 255
+    DefinitionSummary:
+      type: object
+      description: |
+        Members of a published assertion definition (only in the metadata of a `definition`).
+        Says what the document is, never that it is valid or trusted.
+      required: [id, version, name, kind]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: "#/components/schemas/ArtifactId"
+        version:
+          $ref: "#/components/schemas/DocumentVersion"
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [test, measurement]
+    ProfileSummary:
+      type: object
+      description: |
+        Members of a published fitness profile (only in the metadata of a `profile`). Says what
+        the document is, never that it is valid or trusted.
+      required: [id, version, name, purpose]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: "#/components/schemas/ArtifactId"
+        version:
+          $ref: "#/components/schemas/DocumentVersion"
+        name:
+          type: string
+        purpose:
+          type: object
+          required: [id]
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+              description: The profile's `purpose.id`, an absolute URI.
     ReportMetadata:
       description: The metadata of a report digest; always with the `report` object.
       allOf:
@@ -1344,6 +1733,8 @@ components:
           pattern: "/artifacts/sha256/[0-9a-f]{64}$"
         publisherLabel:
           $ref: "#/components/schemas/PublisherLabel"
+        version:
+          $ref: "#/components/schemas/DocumentVersion"
     ArtifactRefPage:
       type: object
       required: [items]
@@ -1472,11 +1863,21 @@ components:
             - INVALID_ISSUER
             - INVALID_PREFIX
             - CONFLICTING_FILTERS
+            - VERSION_TAKEN
+            - INVALID_DEFINITION
+            - INVALID_PROFILE
+            - UNRESOLVED_DEFINITION
+            - VERSION_TOO_LONG
+            - ID_NOT_ACCEPTED
         detail:
           type: string
         violations:
           type: array
-          description: The violations of the input (`REPORT_REJECTED`), as off-core reports them.
+          description: |
+            The violations of the input: off-core's violations, unchanged, for `REPORT_REJECTED`,
+            `INVALID_DEFINITION` and `INVALID_PROFILE`; for the catalogue's own publication codes
+            (`UNRESOLVED_DEFINITION`, `VERSION_TOO_LONG`, `ID_NOT_ACCEPTED`) the entry's `code` is
+            the problem code.
           minItems: 1
           items:
             $ref: "#/components/schemas/Violation"
@@ -1488,10 +1889,14 @@ components:
       properties:
         code:
           type: string
-          description: The off-core violation code, e.g. `INVALID_SIGNATURE` or `UNKNOWN_MEMBER`.
+          description: |
+            The off-core violation code, e.g. `INVALID_SIGNATURE` or `SCHEMA_VIOLATION`, or the
+            problem code for the catalogue's own publication codes.
         pointer:
           type: string
-          description: JSON Pointer (RFC 6901) into the payload; empty for the whole JWS.
+          description: |
+            JSON Pointer (RFC 6901) into the payload (reports) or the document (profiles and
+            definitions); empty for the whole JWS or document.
         message:
           type: string
           description: English text for humans; may change.
