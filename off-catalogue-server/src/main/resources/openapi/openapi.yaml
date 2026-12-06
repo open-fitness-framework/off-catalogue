@@ -1,0 +1,98 @@
+openapi: 3.1.1
+info:
+  title: OFF Catalogue API
+  summary: Repository and discovery service of the Open Fitness Framework.
+  description: |
+    HTTP API of the OFF Catalogue (OFC). The catalogue stores and finds artifacts; it makes no
+    claims about validity, trust or fitness.
+
+    This document is the contract: an endpoint that is not described here does not exist.
+  version: 0.1.0
+  license:
+    name: Apache License 2.0
+    identifier: Apache-2.0
+externalDocs:
+  description: OFF specification (0.3 draft)
+  url: https://github.com/open-fitness-framework/off-specification
+tags:
+  - name: operations
+    description: Process and readiness probes for the orchestrator, and this document.
+paths:
+  /livez:
+    get:
+      operationId: getLivez
+      tags: [operations]
+      summary: Liveness probe
+      description: Answers 200 while the process runs. Never checks a dependency.
+      responses:
+        "200":
+          description: The process runs.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProbeStatus"
+              example:
+                status: up
+  /readyz:
+    get:
+      operationId: getReadyz
+      tags: [operations]
+      summary: Readiness probe
+      description: |
+        Answers 200 when the critical dependencies can be used, otherwise 503. The body never
+        contains details about components or errors.
+      responses:
+        "200":
+          description: Ready to serve requests.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProbeStatus"
+              example:
+                status: up
+        "503":
+          description: A critical dependency cannot be used.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProbeStatus"
+              example:
+                status: down
+  /openapi.json:
+    get:
+      operationId: getOpenApiDocument
+      tags: [operations]
+      summary: This OpenAPI document
+      responses:
+        "200":
+          description: The OpenAPI 3.1 document of this API, as JSON.
+          content:
+            application/json:
+              schema:
+                type: object
+components:
+  headers:
+    NoStore:
+      description: Probe results are never cached.
+      schema:
+        type: string
+        const: no-store
+  schemas:
+    ProbeStatus:
+      type: object
+      description: Result of a probe, without details.
+      required: [status]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [up, down]
