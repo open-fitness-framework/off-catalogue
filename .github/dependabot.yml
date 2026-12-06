@@ -7,6 +7,11 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # Only pinned to converge Jetty's transitive versions; follows the Jakarta EE generation of
+      # Javalin's Jetty (EE 10 = 2.x), so it moves with Javalin, not on its own.
+      - dependency-name: "jakarta.annotation:jakarta.annotation-api"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "build(deps)"
 
@@ -14,6 +19,10 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # Used only in the organisation-wide tf-* workflows, which the wetransform bot writes and
+      # overwrites; updates belong in the bot's central template, not in this repository.
+      - dependency-name: "JamesSingleton/is-organization-member"
     commit-message:
       prefix: "ci(deps)"
 
@@ -21,5 +30,10 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # The image runs the minimum Java version (21, LTS). Moving to another Java release (e.g. the
+      # next LTS) is a deliberate change of the Dockerfile and docs/stack.md, not a Dependabot update.
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "build(deps)"
