@@ -3,10 +3,13 @@ package org.openfitnessframework.off.catalogue.db;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.output.MigrateResult;
+import org.openfitnessframework.off.catalogue.index.IndexBackfill;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
- * Applies the SQL migrations in {@code db/migration} with Flyway. Run by {@code ofc migrate} only,
- * never when the catalogue starts serving.
+ * Applies the SQL migrations in {@code db/migration} with Flyway and fills the search indexes of
+ * earlier documents. Run by {@code ofc migrate} only, never when the catalogue starts serving.
  */
 public final class Migrations {
 
@@ -22,10 +25,14 @@ public final class Migrations {
   /** Classpath location of the migrations. */
   public static final String LOCATION = "classpath:db/migration";
 
+  private static final Logger LOG = LoggerFactory.getLogger(Migrations.class);
+
   private Migrations() {}
 
   /**
-   * Applies all pending migrations. Idempotent: migrations already applied are skipped.
+   * Applies all pending migrations, then indexes the reports and profiles stored before the search
+   * indexes existed (PROJ-8, {@link IndexBackfill}). Idempotent: migrations already applied are
+   * skipped, and only documents without index rows are indexed.
    *
    * @param dataSource the database to migrate
    * @return the number of migrations applied by this call
@@ -38,6 +45,10 @@ public final class Migrations {
             .failOnMissingLocations(true)
             .load()
             .migrate();
+    IndexBackfill.Result indexed = IndexBackfill.run(dataSource);
+    if (indexed.reports() > 0 || indexed.profiles() > 0) {
+      LOG.info("index.backfilled reports={} profiles={}", indexed.reports(), indexed.profiles());
+    }
     return result.migrationsExecuted;
   }
 }
