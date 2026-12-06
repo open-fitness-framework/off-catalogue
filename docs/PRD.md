@@ -69,7 +69,7 @@ An issuer directory, read-only web pages and a DCAT view complete v1. The featur
   - the first publisher of an artifact id owns it; only the owner may add versions or digests under it. Report ids and evidence are excluded;
   - report signatures are verified once, at ingest, against the issuer's JWKS, fetched with the network controls of Section 13: HTTPS only, private and loopback addresses blocked unless allowlisted, and redirect, size and time limits;
   - size limits and a media-type allowlist in the app; rate limiting at the gateway.
-- **Data protection:** GDPR. The only personal data the OFC stores is the gateway `sub`, as provenance. Uploads are not inspected for personal data; the publisher terms of the deployment say evidence must not contain any. All stored evidence is public in v1.
+- **Data protection:** GDPR. The personal data the OFC stores is the gateway `sub`, kept private as provenance, and an optional publisher label from a gateway claim, which the deployment's publisher terms declare public (PROJ-5). Uploads are not inspected for personal data; the publisher terms of the deployment say evidence must not contain any. All stored evidence is public in v1.
 - **Hosting:** none in this project. The OFC is delivered as an OCI image on GHCR. It runs in the combined OFE + OFC + OVA deployment, which owns the environments, the gateway, secrets, backups (PostgreSQL and the bucket), monitoring and an EU data location. See [`docs/operations.md`](operations.md).
 - **Retention:** artifacts are kept indefinitely, so that old decisions can be reproduced. Withdrawal only hides an artifact from search. Deletion for legal reasons is an operator command that leaves a tombstone (`410 Gone`).
 - **Performance:**

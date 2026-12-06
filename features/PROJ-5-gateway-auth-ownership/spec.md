@@ -76,7 +76,7 @@
 
 ## Edge Cases
 - EC-1: A token sent in a query string or a cookie, a second `Authorization` header, or a scheme other than `Bearer` → `401`.
-- EC-2: An `Authorization` header longer than 8 KiB → `401` without parsing the token.
+- EC-2: An `Authorization` header longer than 8 KiB → refused without parsing the token: `401`, or `431` when the request's headers exceed the server's header size limit.
 - EC-3: A `sub` with non-ASCII characters → compared byte for byte, no normalisation or case folding.
 - EC-4: The gateway rotates its keys → the new `kid` triggers a refetch; tokens with the old `kid` keep working while the old key is in the JWKS.
 - EC-5: Many tokens with random `kid`s → at most one refetch every 30 seconds, all of them `401`.
@@ -92,7 +92,7 @@
 - The JWKS fetcher with the network controls of Section 13 and `OFC_FETCH_ALLOWED_HOSTS` is built so that PROJ-7 can reuse it for issuer JWKS; `java.net` stays limited to the fetcher and the S3 packages (ArchUnit).
 - The ownership check and the write of a new id happen in one transaction, backed by a unique constraint (`docs/stack.md`).
 - The later write endpoints (PROJ-6, PROJ-7, PROJ-16) answer `403` to callers who are not publishers (AC-7) and to a store refused by ownership (AC-15), as `docs/design-system.md` says.
-- Configuration names as above; each also has the command-line and configuration-file form of the design guide. No new secrets.
+- Configuration names as above; each setting is an `ofc serve` option with its `OFC_…` variable, like the existing options. No new secrets.
 - E2E tests reach the test environment's gateway JWKS over an allowlisted host; how the test serves its JWKS to the OFC container is the factory's choice.
 
 ## Open Questions
@@ -108,3 +108,4 @@
 - GDPR erasure requests for provenance: `sub` and label are kept as long as the artifacts (legitimate interest: ownership and provenance depend on them); on request an operator pseudonymises the `sub` and removes its labels, and the artifacts stay. This settles the open point in `docs/operations.md` (2026-12-06).
 - Ownership reassignment and pseudonymisation are `ofc` commands instead of the documented SQL step planned at `/init`: they validate their input and are tested like the other commands, consistent with the legal-deletion command of PROJ-12 (2026-12-06).
 - Ids stored before this feature have no owner and are not claimable through a write; only an operator assigns them. In a real deployment there are none, because PROJ-4 had no public write path (2026-12-06).
+- Revision after the `/to-factory` pre-check: EC-2 allows `431`, because the server keeps Jetty's 8 KiB request-header limit and answers before the OFC sees the token; the settings follow the existing `ofc serve` options (option plus `OFC_…` variable), because the OFC has no configuration file. `docs/design-system.md`, `docs/stack.md`, `docs/PRD.md` and `docs/operations.md` now name `GET /v1/publisher` as the one non-public `GET` endpoint, plain HTTP for the gateway JWKS from allowlisted hosts and the optional public publisher label (2026-12-06).
