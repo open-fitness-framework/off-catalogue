@@ -1,0 +1,109 @@
+# deploy/compose.test.yml: test environment in CI (environments.test in .factory/delivery.json).
+# Based on factory-pipelines templates/compose.test.yml (v0.3.2). The freshly built image (IMAGE)
+# with throwaway services. Every credential here is a recognisable TEST-ONLY value, not a secret.
+# The OFC is reachable at environments.test.url (http://localhost:8080).
+
+configs:
+  # Mounted as files, like the secrets of the combined deployment (…_FILE convention)
+  test-db-password:
+    content: test-only-db-password
+  test-s3-secret-key:
+    content: test-only-minio-password
+
+x-ofc-environment: &ofc-environment
+  OFC_DATABASE_URL: jdbc:postgresql://db:5432/ofc
+  OFC_DATABASE_USER: ofc
+  OFC_DATABASE_PASSWORD_FILE: /run/test-config/db-password
+  # Read from PROJ-4 on (blob store); MinIO is already running here
+  OFC_BLOB_STORE: s3
+  OFC_S3_ENDPOINT: http://s3:9000
+  OFC_S3_REGION: us-east-1
+  OFC_S3_BUCKET: ofc-test
+  OFC_S3_PATH_STYLE: "true"
+  OFC_S3_ACCESS_KEY_ID: ofc-test
+  OFC_S3_SECRET_ACCESS_KEY_FILE: /run/test-config/s3-secret-key
+
+x-ofc-configs: &ofc-configs
+  - source: test-db-password
+    target: /run/test-config/db-password
+    mode: 0444
+  - source: test-s3-secret-key
+    target: /run/test-config/s3-secret-key
+    mode: 0444
+
+services:
+  db:
+    # Same major version as the embedded test database (embedded-postgres-binaries.version in pom.xml)
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: ofc
+      POSTGRES_DB: ofc
+      POSTGRES_PASSWORD_FILE: /run/test-config/db-password
+    configs:
+      - source: test-db-password
+        target: /run/test-config/db-password
+        mode: 0444
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ofc -d ofc"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  s3:
+    # MinIO built from source by Chainguard (MinIO no longer publishes community images), pinned by
+    # digest. The -dev variant contains mc and wget for the bucket step and the health check.
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:3ba9d4f45ca08987e5820ce22646090cb238235ad1230d7a0671427472b5a60d
+    command: ["server", "/data", "--address", ":9000"]
+    environment:
+      MINIO_ROOT_USER: ofc-test
+      MINIO_ROOT_PASSWORD: test-only-minio-password
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  s3-bucket:
+    # One-off step: creates the test bucket
+    image: cgr.dev/chainguard/minio:latest-dev@sha256:3ba9d4f45ca08987e5820ce22646090cb238235ad1230d7a0671427472b5a60d
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mc alias set local http://s3:9000 ofc-test "$$(cat /run/test-config/s3-secret-key)"
+        && mc mb --ignore-existing local/ofc-test
+    environment:
+      MC_CONFIG_DIR: /tmp/mc
+    configs:
+      - source: test-s3-secret-key
+        target: /run/test-config/s3-secret-key
+        mode: 0444
+    depends_on:
+      s3:
+        condition: service_healthy
+
+  migrate:
+    image: ${IMAGE}
+    command: ["ofc", "migrate"]
+    environment: *ofc-environment
+    configs: *ofc-configs
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ofc:
+    image: ${IMAGE}
+    command: ["ofc", "serve"]
+    environment:
+      <<: *ofc-environment
+      PORT: "8080"
+    configs: *ofc-configs
+    mem_limit: 512m
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3-bucket:
+        condition: service_completed_successfully

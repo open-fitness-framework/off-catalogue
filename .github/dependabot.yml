@@ -1,0 +1,25 @@
+# Weekly dependency updates. Commit messages follow the conventional-commit check of this repo.
+# CI runs on every Dependabot PR; nothing is merged automatically.
+version: 2
+updates:
+  - package-ecosystem: maven
+    # The parent POM declares the versions of all modules
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci(deps)"
+
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"

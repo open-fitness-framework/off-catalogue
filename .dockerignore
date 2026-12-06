@@ -1,0 +1,13 @@
+# From factory-pipelines templates/dockerignore (v0.3.2), plus the Maven build output
+.git
+node_modules
+.factory
+.github
+deploy
+docs
+features
+*.md
+.env*
+**/target
+.idea
+.vscode
