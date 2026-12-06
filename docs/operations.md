@@ -56,13 +56,19 @@ Logs are not state of the OFC: they go to stdout and are collected by the combin
 
 ## 4. Health
 
-Endpoints: `/livez`, `/readyz`, `/health` (only with `Authorization: Bearer <health token>`, read from `HEALTH_TOKEN_FILE`, never from an environment variable). Built by PROJ-3; PROJ-2 provides a minimal `/livez` and `/readyz` for CI.
+Endpoints: `/livez`, `/readyz`, `/health` (only with `Authorization: Bearer <health token>`, read from `HEALTH_TOKEN_FILE`, never from an environment variable). Built by PROJ-3 (PROJ-2 provided a minimal `/livez` and `/readyz` for CI).
+
+- `/livez`: 200 while the process runs; never checks a dependency.
+- `/readyz`: 200 while `db` and `storage` are up, otherwise 503; the body is only `{"status":"up"}` or `{"status":"down"}`.
+- `/health`: `status` (`up`, `degraded` = only a non-critical component down, HTTP 200; `down` = a critical component down, HTTP 503), `version` and `commit` (the image's `APP_VERSION` and `GIT_COMMIT`) and `checks`, an object keyed by component name with `status`, `critical` and `latencyMs` (up) or `error` (down). Without the token, with a wrong one or without a readable `HEALTH_TOKEN_FILE`: 401 with an empty body.
+- Each component is checked with a time limit of 3 seconds (then `error: "timeout"`), all in parallel, so both endpoints answer within 5 seconds. A component has at most one check running at a time, and results are reused for 2 seconds, so many probes cause one check per component.
+- A component that changes between up and down is logged once: `health.component_down` (warn, with name and error text) and `health.component_up`.
 
 | Component | Critical | What is checked |
 |---|---|---|
 | `db` | yes | connection (`SELECT 1` with a time limit) and the newest Flyway migration in the image is applied |
-| `storage` | yes | the blob store is reachable with the configured credentials and accepts writes, checked without leaving objects behind (compatible with object lock; method decided in PROJ-3). For the filesystem store: the directory is readable and writable |
-| `gateway-jwks` | no | only with a gateway configured: the gateway's JWKS can be fetched, or a cached copy is younger than its max age (`OFC_GATEWAY_JWKS_MAX_AGE`, PROJ-5) |
+| `storage` | yes | the blob store is reachable with the configured credentials and accepts writes, checked without leaving objects behind (compatible with object lock). Method (PROJ-3): a PUT to the key `sha256/` + 64 zeros with a `Content-MD5` that does not match the body and an `If-Match` on an ETag that does not exist; S3 checks credentials, bucket and write permission first and then refuses the upload (`BadDigest`, `PreconditionFailed` or `NoSuchKey`), which counts as up; nothing is stored. Any other answer is down. A bucket policy must allow `s3:PutObject` on `sha256/*`, as the OFC's writes need anyway. For the filesystem store: the object directory can be listed, and a probe file in its `tmp/` folder can be written, read and deleted |
+| `gateway-jwks` | no | only with a gateway configured: the PROJ-5 cache holds a copy of the gateway's JWKS younger than its max age (`OFC_GATEWAY_JWKS_MAX_AGE`); no network call of its own |
 
 Components that are not configured are not listed in `/health`. `/readyz` fails only on `db` and `storage`: without the gateway, writes fail but reads work, so the OFC stays ready.
 
