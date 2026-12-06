@@ -2,12 +2,19 @@ package org.openfitnessframework.off.catalogue.server.cli;
 
 import com.zaxxer.hikari.HikariDataSource;
 import io.javalin.Javalin;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseReadiness;
+import org.openfitnessframework.off.catalogue.server.ArtifactRoutes;
 import org.openfitnessframework.off.catalogue.server.CatalogueServer;
 import org.openfitnessframework.off.catalogue.server.OpenApiDocument;
+import org.openfitnessframework.off.catalogue.server.PublicUrls;
+import org.openfitnessframework.off.catalogue.store.ArtifactStore;
+import org.openfitnessframework.off.catalogue.store.BlobStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
@@ -32,6 +39,17 @@ final class ServeCommand implements Callable<Integer> {
 
   @Mixin DatabaseOptions database = new DatabaseOptions();
 
+  @Mixin BlobStoreOptions blobStore = new BlobStoreOptions();
+
+  @Option(
+      names = "--public-base-url",
+      paramLabel = "<url>",
+      defaultValue = "${env:OFC_PUBLIC_BASE_URL}",
+      description =
+          "Public base URL for the links the API hands out; root-relative links without it"
+              + " (env OFC_PUBLIC_BASE_URL).")
+  @Nullable String publicBaseUrl;
+
   @Option(
       names = "--port",
       paramLabel = "<port>",
@@ -46,12 +64,19 @@ final class ServeCommand implements Callable<Integer> {
       description = "Interface to bind (env OFC_HOST, default 0.0.0.0).")
   String host = "0.0.0.0";
 
-  /** A started server with its pool; closing stops both. */
-  record Running(Javalin app, HikariDataSource pool) implements AutoCloseable {
+  /** A started server with its pool and blob store; closing stops all of them. */
+  record Running(Javalin app, HikariDataSource pool, BlobStore blobStore) implements AutoCloseable {
     @Override
     public void close() {
       app.stop();
       pool.close();
+      if (blobStore instanceof AutoCloseable closeable) {
+        try {
+          closeable.close();
+        } catch (Exception e) {
+          LOG.warn("blob_store.close_failed exception={}", e.getClass().getName());
+        }
+      }
     }
   }
 
@@ -61,17 +86,32 @@ final class ServeCommand implements Callable<Integer> {
       throw new picocli.CommandLine.ParameterException(
           spec.commandLine(), "Invalid port " + port + ".");
     }
-    HikariDataSource pool = Database.pool(database.settings(spec));
+    PublicUrls urls;
+    try {
+      urls = PublicUrls.of(publicBaseUrl);
+    } catch (IllegalArgumentException e) {
+      throw new picocli.CommandLine.ParameterException(spec.commandLine(), e.getMessage());
+    }
+    var databaseSettings = database.settings(spec);
+    BlobStore blobs = blobStore.create(spec);
+    HikariDataSource pool = Database.pool(databaseSettings);
     DatabaseReadiness readiness = new DatabaseReadiness(pool, Database.CONNECTION_TIMEOUT);
-    Javalin app = CatalogueServer.create(host, port, readiness::isReady, OpenApiDocument.load());
+    ArtifactStore store =
+        new ArtifactStore(
+            pool, blobs, Clock.systemUTC(), Path.of(System.getProperty("java.io.tmpdir")));
+    ArtifactRoutes artifacts = new ArtifactRoutes(store, urls);
+    Javalin app =
+        CatalogueServer.create(
+            host, port, readiness::isReady, OpenApiDocument.load(), artifacts::register);
+    Running running = new Running(app, pool, blobs);
     try {
       app.start();
     } catch (RuntimeException e) {
-      pool.close();
+      running.close();
       throw e;
     }
-    LOG.info("server.started port={}", app.port());
-    return new Running(app, pool);
+    LOG.info("server.started port={} blobStore={}", app.port(), blobs.kind());
+    return running;
   }
 
   @Override

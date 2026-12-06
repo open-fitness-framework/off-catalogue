@@ -41,7 +41,23 @@ class OpenApiDocumentTest {
     JsonNode tree = JsonMapper.builder().build().readTree(json);
     assertThat(tree.get("openapi").asString()).startsWith("3.1.");
     assertThat(tree.get("paths").propertyNames())
-        .containsExactlyInAnyOrder("/livez", "/readyz", "/openapi.json");
+        .containsExactlyInAnyOrder(
+            "/livez",
+            "/readyz",
+            "/openapi.json",
+            "/artifacts/sha256/{hex}",
+            "/v1/artifacts/resolve",
+            "/v1/artifacts/sha256/{hex}",
+            "/v1/artifacts");
+  }
+
+  @Test
+  void documentsEveryProblemCode() {
+    JsonNode tree = JsonMapper.builder().build().readTree(OpenApiDocument.load().json());
+    JsonNode codes = tree.at("/components/schemas/Problem/properties/code/enum");
+    assertThat(codes.valueStream().map(JsonNode::asString).toList())
+        .containsExactlyInAnyOrder(
+            java.util.Arrays.stream(ProblemCode.values()).map(Enum::name).toArray(String[]::new));
   }
 
   @Test

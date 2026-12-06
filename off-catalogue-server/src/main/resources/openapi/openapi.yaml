@@ -17,6 +17,11 @@ externalDocs:
 tags:
   - name: operations
     description: Process and readiness probes for the orchestrator, and this document.
+  - name: artifacts
+    description: |
+      Pinned retrieval: the exact bytes of an artifact by digest, resolution of an `ArtifactRef`
+      (id + digest), the metadata of a digest and the versions held for an id. Bytes are served
+      exactly as stored; the catalogue makes no claims about their validity, trust or fitness.
 paths:
   /livez:
     get:
@@ -79,13 +84,371 @@ paths:
             application/json:
               schema:
                 type: object
+  /artifacts/sha256/{hex}:
+    parameters:
+      - $ref: "#/components/parameters/PathDigest"
+    get:
+      operationId: getArtifactBytes
+      tags: [artifacts]
+      summary: The exact bytes of an artifact
+      description: |
+        Streams the stored bytes exactly as received, with the stored media type. The URL is
+        permanent. `Range` requests are not supported: the header is ignored and the full body
+        is sent. The OFC never compresses the bytes.
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/ArtifactBytes"
+        "304":
+          $ref: "#/components/responses/NotModified"
+        "400":
+          $ref: "#/components/responses/InvalidDigest"
+        "404":
+          $ref: "#/components/responses/ArtifactNotFound"
+        "500":
+          $ref: "#/components/responses/BytesMissingOrInternal"
+        "503":
+          $ref: "#/components/responses/BlobStoreUnavailable"
+    head:
+      operationId: headArtifactBytes
+      tags: [artifacts]
+      summary: The headers of the bytes, without the body
+      description: Same status and headers as `GET`, without a body.
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/ArtifactBytes"
+        "304":
+          $ref: "#/components/responses/NotModified"
+        "400":
+          $ref: "#/components/responses/InvalidDigest"
+        "404":
+          $ref: "#/components/responses/ArtifactNotFound"
+        "500":
+          $ref: "#/components/responses/BytesMissingOrInternal"
+        "503":
+          $ref: "#/components/responses/BlobStoreUnavailable"
+  /v1/artifacts/resolve:
+    get:
+      operationId: resolveArtifactRef
+      tags: [artifacts]
+      summary: Resolve an ArtifactRef (id + digest)
+      description: |
+        Answers `308` to the byte URL when the catalogue holds the digest under exactly this id
+        (compared as an exact string, without normalisation). Otherwise `404`, never another
+        version. Evidence has no id and is never resolved here.
+      parameters:
+        - $ref: "#/components/parameters/QueryId"
+        - name: digest
+          in: query
+          required: true
+          description: SHA-256 digest, 64 lowercase hexadecimal characters.
+          schema:
+            $ref: "#/components/schemas/HexDigest"
+      responses:
+        "308":
+          description: The pair is held; `Location` is the byte URL.
+          headers:
+            Location:
+              description: The byte URL, absolute when a public base URL is configured, otherwise root-relative.
+              required: true
+              schema:
+                type: string
+                pattern: "/artifacts/sha256/[0-9a-f]{64}$"
+            Cache-Control:
+              $ref: "#/components/headers/Immutable"
+        "400":
+          description: "`id` or `digest` is missing or invalid, or given twice."
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [MISSING_PARAMETER, INVALID_ARTIFACT_ID, INVALID_DIGEST]
+        "404":
+          $ref: "#/components/responses/ArtifactNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /v1/artifacts/sha256/{hex}:
+    parameters:
+      - $ref: "#/components/parameters/PathDigest"
+    get:
+      operationId: getArtifactMetadata
+      tags: [artifacts]
+      summary: Metadata of a digest
+      description: |
+        What a digest is: size, media type, artifact type, when it was first stored, the ids it
+        is held under (sorted, at most 100) and the byte URL.
+      responses:
+        "200":
+          description: The metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactMetadata"
+        "400":
+          $ref: "#/components/responses/InvalidDigest"
+        "404":
+          $ref: "#/components/responses/ArtifactNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /v1/artifacts:
+    get:
+      operationId: listArtifactVersions
+      tags: [artifacts]
+      summary: The versions (ArtifactRefs) held for an id
+      description: |
+        The refs the catalogue holds for exactly this id, oldest first (`storedAt`, then
+        digest), in keyset pages. An id the catalogue does not hold gives an empty list.
+      parameters:
+        - $ref: "#/components/parameters/QueryId"
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1 to 1000.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from the `next` link of the previous page, for the same id.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: One page of refs.
+          headers:
+            Link:
+              description: '`<url>; rel="next"` when there is a next page; absent on the last page.'
+              schema:
+                type: string
+                pattern: '^<[^>]+>; rel="next"$'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactRefPage"
+        "400":
+          description: "`id` is missing or invalid, `limit` is outside 1 to 1000, or the cursor is malformed or belongs to another id; or a parameter is given twice."
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [MISSING_PARAMETER, INVALID_ARTIFACT_ID, INVALID_LIMIT, INVALID_CURSOR]
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
+  parameters:
+    PathDigest:
+      name: hex
+      in: path
+      required: true
+      description: SHA-256 digest, exactly 64 lowercase hexadecimal characters.
+      schema:
+        $ref: "#/components/schemas/HexDigest"
+    QueryId:
+      name: id
+      in: query
+      required: true
+      description: |
+        Artifact id: an absolute URI of at most 2048 characters, percent-encoded as a query
+        value (RFC 3986; `+` is a plus sign, not a space). The decoded value is compared exactly.
+      schema:
+        $ref: "#/components/schemas/ArtifactId"
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: The ETag of a cached copy; a match gives `304`.
+      schema:
+        type: string
+  responses:
+    ArtifactBytes:
+      description: The exact stored bytes (no body for `HEAD`).
+      headers:
+        Content-Type:
+          description: The media type recorded at the first store.
+          required: true
+          schema:
+            type: string
+        Content-Length:
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Repr-Digest:
+          description: SHA-256 digest of the bytes (RFC 9530).
+          required: true
+          schema:
+            type: string
+            pattern: '^sha-256=:[A-Za-z0-9+/]{43}=:$'
+        Cache-Control:
+          $ref: "#/components/headers/Immutable"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/NoSniff"
+        Content-Security-Policy:
+          $ref: "#/components/headers/Sandbox"
+        Accept-Ranges:
+          description: Byte ranges are not supported.
+          required: true
+          schema:
+            type: string
+            const: none
+      content:
+        "*/*":
+          schema:
+            type: string
+            format: binary
+    NotModified:
+      description: The `If-None-Match` ETag matches; no body.
+      headers:
+        ETag:
+          $ref: "#/components/headers/ETag"
+        Cache-Control:
+          $ref: "#/components/headers/Immutable"
+    InvalidDigest:
+      description: The path digest is not exactly 64 lowercase hexadecimal characters.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 400
+                  code:
+                    const: INVALID_DIGEST
+    ArtifactNotFound:
+      description: The catalogue does not hold the artifact. Never another version.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 404
+                  code:
+                    const: ARTIFACT_NOT_FOUND
+    BytesMissingOrInternal:
+      description: |
+        `ARTIFACT_BYTES_MISSING`: the artifact is recorded but its object is missing from the
+        blob store (logged as `artifact.bytes_missing`). `INTERNAL_ERROR`: an unexpected error.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 500
+                  code:
+                    enum: [ARTIFACT_BYTES_MISSING, INTERNAL_ERROR]
+    InternalError:
+      description: An unexpected error.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 500
+                  code:
+                    const: INTERNAL_ERROR
+    BlobStoreUnavailable:
+      description: |
+        The bytes are in the blob store, which is unreachable, does not answer in time or
+        refuses the configured credentials or bucket (logged as `blob_store.unavailable`).
+        Retry later.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 503
+                  code:
+                    const: BLOB_STORE_UNAVAILABLE
   headers:
     NoStore:
       description: Probe results are never cached.
       schema:
         type: string
         const: no-store
+    ProblemNoStore:
+      description: Problem responses are not cached.
+      required: true
+      schema:
+        type: string
+        const: no-store
+    ETag:
+      description: Strong ETag from the SHA-256 digest, the quoted 64 hexadecimal characters.
+      required: true
+      schema:
+        type: string
+        pattern: '^"[0-9a-f]{64}"$'
+    Immutable:
+      description: The bytes behind a digest never change.
+      required: true
+      schema:
+        type: string
+        const: public, max-age=31536000, immutable
+    NoSniff:
+      required: true
+      schema:
+        type: string
+        const: nosniff
+    Sandbox:
+      description: Uploaded HTML or SVG can never run on the catalogue's origin.
+      required: true
+      schema:
+        type: string
+        const: sandbox; default-src 'none'
   schemas:
     ProbeStatus:
       type: object
@@ -96,3 +459,123 @@ components:
         status:
           type: string
           enum: [up, down]
+    HexDigest:
+      type: string
+      description: SHA-256 digest, 64 lowercase hexadecimal characters.
+      pattern: "^[0-9a-f]{64}$"
+    ArtifactId:
+      type: string
+      description: An absolute URI of at most 2048 characters, compared as an exact string.
+      minLength: 3
+      maxLength: 2048
+      pattern: "^[A-Za-z][A-Za-z0-9+.-]*:.+$"
+    Digest:
+      type: object
+      description: A digest in the format of the specification.
+      required: [algorithm, value]
+      additionalProperties: false
+      properties:
+        algorithm:
+          type: string
+          const: sha-256
+        value:
+          $ref: "#/components/schemas/HexDigest"
+    ArtifactType:
+      type: string
+      description: The closed list of artifact types.
+      enum: [report, profile, definition, method, schema, schema-bundle, codelist, configuration, evidence]
+    ArtifactMetadata:
+      type: object
+      required: [digest, size, mediaType, artifactType, storedAt, ids, idsTruncated, href]
+      additionalProperties: false
+      properties:
+        digest:
+          $ref: "#/components/schemas/Digest"
+        size:
+          type: integer
+          minimum: 0
+          description: Number of bytes.
+        mediaType:
+          type: string
+          description: The media type recorded at the first store; the byte URL serves it as `Content-Type`.
+        artifactType:
+          $ref: "#/components/schemas/ArtifactType"
+        storedAt:
+          type: string
+          format: date-time
+          description: When the bytes were first stored (RFC 3339, UTC).
+        ids:
+          type: array
+          description: The ids the artifact is held under, sorted, at most 100; empty for evidence.
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ArtifactId"
+        idsTruncated:
+          type: boolean
+          description: True if the artifact is held under more ids than listed.
+        href:
+          type: string
+          description: The byte URL.
+          pattern: "/artifacts/sha256/[0-9a-f]{64}$"
+    ArtifactRefItem:
+      type: object
+      description: An `ArtifactRef` (id + digest) with the metadata of the artifact.
+      required: [id, digest, mediaType, size, artifactType, storedAt, href]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: "#/components/schemas/ArtifactId"
+        digest:
+          $ref: "#/components/schemas/Digest"
+        mediaType:
+          type: string
+        size:
+          type: integer
+          minimum: 0
+        artifactType:
+          $ref: "#/components/schemas/ArtifactType"
+        storedAt:
+          type: string
+          format: date-time
+        href:
+          type: string
+          pattern: "/artifacts/sha256/[0-9a-f]{64}$"
+    ArtifactRefPage:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/ArtifactRefItem"
+        next:
+          type: string
+          description: URL of the next page (the same as the `Link` header); absent on the last page.
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a stable code.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          const: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          enum:
+            - INVALID_DIGEST
+            - INVALID_ARTIFACT_ID
+            - MISSING_PARAMETER
+            - INVALID_LIMIT
+            - INVALID_CURSOR
+            - ARTIFACT_NOT_FOUND
+            - BLOB_STORE_UNAVAILABLE
+            - ARTIFACT_BYTES_MISSING
+            - INTERNAL_ERROR
+        detail:
+          type: string
