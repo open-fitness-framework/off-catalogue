@@ -754,7 +754,8 @@ paths:
             `kid`). `ISSUER_JWKS_UNUSABLE`: the issuer URI publishes no usable JWKS (`404`, `410`
             or another refusing status, not a JWKS media type, not a JSON object with a `keys`
             array, two keys with the same `kid`, private key members, larger than the size limit,
-            too many redirects, not HTTPS, or an address the network controls block).
+            too many redirects, not HTTPS, an issuer URI longer than 2048 characters, or an address
+            the network controls block).
             `REPORT_ID_NOT_ACCEPTED`: the credential `id` is longer than 2048 characters.
             `DIGEST_MISMATCH`: the bytes do not match `Content-Digest`. Nothing was stored.
           headers:

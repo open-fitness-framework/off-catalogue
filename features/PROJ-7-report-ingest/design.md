@@ -109,5 +109,6 @@ Yes: the write endpoint, the JWKS fetching and the report table in PostgreSQL.
 - **Deviations from the plan:**
   - The test TLS material is written to `/tmp/ofc-test-tls` on the runner (`OFC_TEST_TLS_DIR`) instead of a git-ignored folder in the repository, so that no root-owned files end up in the checkout; the script is `deploy/test-tls.sh`.
   - A report whose bytes are already held as a report is answered from the store without reading the body again through off-core; the `Content-Digest` check still runs first.
+  - Issuer URIs longer than 2048 characters (the id limit) are answered `422 ISSUER_JWKS_UNUSABLE` without a fetch and are never cached, so that 1,000 cache entries cannot hold megabytes of keys.
   - The issuer in log lines is scheme, host and path without the port (`FetchPolicy.describe`, as for the gateway JWKS).
 - **Verified locally:** `./mvnw -B verify` green with the coverage gates. `ReportIngestE2EIT`, `PublisherE2EIT` and `UploadE2EIT` (20 tests) ran green against the runnable JAR (`-Xmx160m`) with embedded PostgreSQL, the file blob store, the test gateway and the issuer HTTPS server with the CA from `deploy/test-tls.sh`; the container tests need the CI test environment, as before.
