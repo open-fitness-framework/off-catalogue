@@ -65,6 +65,7 @@ class OperationsE2EIT {
     assertThat(openApi31Schema().validate(response.body(), InputFormat.JSON)).isEmpty();
     assertThat(document.path("paths").has("/livez")).isTrue();
     assertThat(document.path("paths").has("/readyz")).isTrue();
+    assertThat(document.path("paths").has("/health")).isTrue();
   }
 
   @Test
