@@ -89,6 +89,20 @@ services:
       s3:
         condition: service_healthy
 
+  test-tls:
+    # One-off step (PROJ-7): a throwaway test CA and the TLS key of the test issuer host, generated
+    # with the image's keytool every time the environment starts; never committed. The OFC trusts
+    # the CA (OFC_FETCH_CA_FILE); the E2E tests on the runner serve issuer JWKS over HTTPS with the
+    # key. Written outside the repository (OFC_TEST_TLS_DIR, default /tmp/ofc-test-tls).
+    image: ${IMAGE}
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/test-tls/test-tls.sh", "/tls"]
+    environment:
+      TEST_TLS_HOSTS: host.docker.internal,localhost
+    volumes:
+      - ./test-tls.sh:/test-tls/test-tls.sh:ro
+      - ${OFC_TEST_TLS_DIR:-/tmp/ofc-test-tls}:/tls
+
   migrate:
     image: ${IMAGE}
     command: ["ofc", "migrate"]
@@ -112,8 +126,13 @@ services:
       OFC_GATEWAY_JWKS_URL: http://host.docker.internal:8099/jwks.json
       OFC_GATEWAY_PUBLISHER_LABEL_CLAIM: org_name
       OFC_FETCH_ALLOWED_HOSTS: host.docker.internal
+      # Report ingest (PROJ-7): the E2E tests serve issuer JWKS over HTTPS from the runner on port
+      # 8443 with a certificate of the throwaway test CA of the test-tls step
+      OFC_FETCH_CA_FILE: /run/test-tls/ca.pem
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      - ${OFC_TEST_TLS_DIR:-/tmp/ofc-test-tls}:/run/test-tls:ro
     configs: *ofc-configs
     mem_limit: 512m
     ports:
@@ -122,4 +141,6 @@ services:
       migrate:
         condition: service_completed_successfully
       s3-bucket:
+        condition: service_completed_successfully
+      test-tls:
         condition: service_completed_successfully
