@@ -60,10 +60,10 @@
       <artifactId>jackson-dataformat-yaml</artifactId>
     </dependency>
 
+    <!-- Runtime: off-core compiles parameterSchemas with it (PROJ-6); also the OpenAPI contract tests -->
     <dependency>
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>
-      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>io.zonky.test</groupId>
