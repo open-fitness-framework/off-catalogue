@@ -21,7 +21,7 @@ Next free ID: PROJ-17
 | PROJ-13 | Application observability: JSON logs, `/metrics` on a management port | Product | Roadmap | |
 | PROJ-14 | Release: versioned image on GHCR | Product | Roadmap | |
 | PROJ-15 | Read-only web pages and DCAT view | Product | Roadmap | |
-| PROJ-16 | Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations): upload limits, media-type allowlist | Product | Planned | [PROJ-16-artifact-upload](PROJ-16-artifact-upload/) |
+| PROJ-16 | Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations): upload limits, media-type allowlist | Product | Done | [PROJ-16-artifact-upload](PROJ-16-artifact-upload/) |
 
 **Build order:**
 ```
