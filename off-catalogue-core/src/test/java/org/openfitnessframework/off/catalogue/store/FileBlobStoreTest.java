@@ -157,4 +157,28 @@ class FileBlobStoreTest extends BlobStoreContract {
       objects.toFile().setReadable(true, false);
     }
   }
+
+  @Test
+  void accessCheckFailsWhenTheObjectDirectoryIsNotWritable() throws IOException {
+    Path objects = root.resolve("sha256");
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        objects.toFile().setWritable(false, false), "cannot make the directory read-only");
+    try {
+      org.junit.jupiter.api.Assumptions.assumeFalse(
+          Files.isWritable(objects), "running with permissions that ignore the mode");
+      assertThatThrownBy(store::checkAccess)
+          .isInstanceOf(BlobStoreUnavailableException.class)
+          .hasMessage("File blob store object directory not writable");
+      // An upload fails in the same state, so the check matches what put() needs
+      Path source = Files.write(root.resolve("upload.bin"), new byte[] {7});
+      assertThatThrownBy(() -> store.put(Sha256.of(new byte[] {7}), source, 1))
+          .isInstanceOf(BlobStoreUnavailableException.class);
+    } finally {
+      objects.toFile().setWritable(true, false);
+    }
+    try (Stream<Path> staged = Files.list(root.resolve("tmp"))) {
+      assertThat(staged).isEmpty();
+    }
+    store.checkAccess();
+  }
 }

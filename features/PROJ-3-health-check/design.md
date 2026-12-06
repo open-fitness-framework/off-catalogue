@@ -17,7 +17,7 @@ off-catalogue-core (no HTTP)
 +-- db/Migrations              knows the newest migration version in the image
 +-- store/BlobStore            new operation "check access" in both stores:
     +-- S3BlobStore            a write that S3 must refuse after checking access (see C)
-    +-- FileBlobStore          lists the directory, writes, reads and deletes a probe file in tmp/
+    +-- FileBlobStore          lists the directory, writes and reads a probe in tmp/, links it into sha256/, deletes both
 
 off-catalogue-server
 +-- HealthRoutes               GET /livez, /readyz, /health (token check, JSON answer)
@@ -59,7 +59,7 @@ The `/health` answer:
 - **Short cache (2 s):** many probes at once trigger one check per component, not one per request (EC-3).
 - **Newest migration:** the image knows the version of its newest migration (a constant, guarded by a unit test that compares it with the migration files). The `db` check passes only if Flyway's history table records that version as applied successfully; until `ofc migrate` has run, `db` is down (EC-4). Flyway itself stays out of `ofc serve`, as the stack requires.
 - **S3 write check without leaving anything behind:** the check sends a PUT to a key in the store's own key space (`sha256/` followed by 64 zeros, a digest nobody can produce) with two conditions that make the store refuse it before storing: a `Content-MD5` that does not match the body, and an `If-Match` with an ETag that does not exist. S3 checks the credentials, the bucket and the write permission first, so a refusal for the body or the condition (`BadDigest`, `PreconditionFailed`, `NoSuchKey`) proves that the bucket is reachable and accepts writes from these credentials. Nothing is stored, so no object and no version appear even with object lock (where every upload must carry a `Content-MD5` anyway). Any other answer (access denied, missing bucket, no answer) means `down`. The key sits in `sha256/` so that a policy that only allows writes there still passes.
-- **Filesystem check:** lists the object directory and writes, reads and deletes a small file in the store's own `tmp/` folder.
+- **Filesystem check:** lists the object directory, writes and reads a small file in the store's own `tmp/` folder and hard-links it (or renames it, without hard links) into `sha256/` under a name no digest can have, as an upload does; both are deleted again. A read-only `sha256/` therefore counts as down (rework after acceptance, F-1).
 - **`gateway-jwks`:** asks the PROJ-5 cache whether it holds a copy younger than `OFC_GATEWAY_JWKS_MAX_AGE` (no network call), never critical.
 - **Token:** read once at start from the file named by `HEALTH_TOKEN_FILE` (trailing line end removed) and compared in constant time. No file or an unreadable or empty file: `/health` always answers 401 and a warning is logged, the OFC still starts (EC-2). A `HEALTH_TOKEN` variable is refused with an error log at start and otherwise ignored (AC-11). A 401 has an empty body and `WWW-Authenticate: Bearer`.
 - **Logs:** a component that changes from up to down (or back) is logged once (`health.component_down`, `health.component_up`) with its name and error text; the token and the `Authorization` header are never logged.

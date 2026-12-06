@@ -122,8 +122,9 @@ public final class FileBlobStore implements BlobStore {
   }
 
   /**
-   * Lists the object directory and writes, reads and deletes a small probe file in the staging
-   * directory; a final name is never touched.
+   * Lists the object directory, writes and reads a small probe file in the staging directory and
+   * links it into the object directory the way {@link #put} does, under a name no digest can have
+   * (not 64 hex characters); both files are deleted again. A final name is never touched.
    */
   @Override
   public void checkAccess() {
@@ -145,9 +146,28 @@ public final class FileBlobStore implements BlobStore {
             "File blob store read back other bytes", false, null);
       }
     } catch (IOException e) {
+      deleteQuietly(probe);
       throw new BlobStoreUnavailableException("File blob store directory not writable", true, e);
+    }
+    // The probe's name ("health…probe") can never be a digest's name
+    Path linked = objects.resolve(probe.getFileName());
+    try {
+      linkProbe(probe, linked);
+    } catch (IOException e) {
+      throw new BlobStoreUnavailableException(
+          "File blob store object directory not writable", true, e);
     } finally {
       deleteQuietly(probe);
+      deleteQuietly(linked);
+    }
+  }
+
+  private static void linkProbe(Path probe, Path linked) throws IOException {
+    try {
+      Files.createLink(linked, probe);
+    } catch (UnsupportedOperationException e) {
+      // Same fallback as link(): an atomic rename
+      Files.move(probe, linked, StandardCopyOption.ATOMIC_MOVE);
     }
   }
 
@@ -158,7 +178,7 @@ public final class FileBlobStore implements BlobStore {
     try {
       Files.deleteIfExists(file);
     } catch (IOException e) {
-      // Left in tmp/, which holds only temporary files
+      // Left behind under a name that is never a digest; the next check tries again
     }
   }
 
