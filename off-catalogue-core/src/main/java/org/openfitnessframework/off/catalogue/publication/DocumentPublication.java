@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.index.ProfileIndex;
 import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.publication.PublicationRejectedException.Reason;
 import org.openfitnessframework.off.catalogue.store.ArtifactIds;
@@ -89,7 +90,7 @@ public final class DocumentPublication {
             definition.id(), definition.version(), definition.name(), definition.kind().specName());
     checkLengths(summary);
     checkBeforeStore(publisher, summary, digest);
-    return store(publisher, summary, digest, bytes);
+    return store(publisher, summary, digest, bytes, null);
   }
 
   /**
@@ -117,7 +118,13 @@ public final class DocumentPublication {
     checkLengths(summary);
     checkBeforeStore(publisher, summary, digest);
     checkRequirements(profile);
-    return store(publisher, summary, digest, bytes);
+    // PROJ-8: the search index of the profile, in the store's transaction
+    return store(
+        publisher,
+        summary,
+        digest,
+        bytes,
+        (handle, stored, outcome) -> ProfileIndex.index(handle, stored, profile));
   }
 
   private static Sha256 digest(byte[] bytes, @Nullable String expectedDigest) {
@@ -211,7 +218,11 @@ public final class DocumentPublication {
   }
 
   private PublicationResult store(
-      Publisher publisher, DocumentSummary summary, Sha256 digest, byte[] bytes) {
+      Publisher publisher,
+      DocumentSummary summary,
+      Sha256 digest,
+      byte[] bytes,
+      ArtifactStore.@Nullable InTransaction inTransaction) {
     StoreResult result;
     try {
       result =
@@ -219,7 +230,8 @@ public final class DocumentPublication {
               publisher,
               new StoreRequest(
                   summary.type().specName(), MEDIA_TYPE, summary.id(), digest.hex(), summary),
-              new ByteArrayInputStream(bytes));
+              new ByteArrayInputStream(bytes),
+              inTransaction);
     } catch (IOException e) {
       // Bytes in memory are stored in PostgreSQL: no stream or temporary file can fail
       throw new UncheckedIOException(e);

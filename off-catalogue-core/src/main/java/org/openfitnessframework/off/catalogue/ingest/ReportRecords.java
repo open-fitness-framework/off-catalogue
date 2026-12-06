@@ -12,8 +12,10 @@ import java.util.Optional;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
+import org.openfitnessframework.off.catalogue.index.ReportIndex;
 import org.openfitnessframework.off.catalogue.issuer.IssuerDirectory;
 import org.openfitnessframework.off.catalogue.store.Sha256;
+import org.openfitnessframework.off.core.model.FitnessReportCredential;
 
 /**
  * The report rows (PROJ-7): written inside the store's transaction, read for the metadata. An
@@ -57,11 +59,17 @@ public final class ReportRecords {
 
   /** A report row to write. */
   record Row(
-      Sha256 digest, String id, String issuer, String kid, String payloadJcs, Instant ingestedAt) {}
+      Sha256 digest,
+      String id,
+      String issuer,
+      String kid,
+      String payloadJcs,
+      Instant ingestedAt,
+      FitnessReportCredential credential) {}
 
   /**
    * Writes the row unless the digest has one already, and records a new row in the issuer directory
-   * (PROJ-9); runs inside the store's transaction.
+   * (PROJ-9) and the search index (PROJ-8); runs inside the store's transaction.
    *
    * @param handle the transaction
    * @param row the row
@@ -95,6 +103,8 @@ public final class ReportRecords {
         handle,
         new IssuerDirectory.StoredReport(
             row.digest(), row.issuer(), row.kid(), series, row.ingestedAt()));
+    // PROJ-8: the search index of the new report, in the same transaction
+    ReportIndex.index(handle, row.digest(), row.ingestedAt(), row.credential());
     boolean other =
         handle
             .createQuery(ReportQueries.OTHER_PAYLOAD)

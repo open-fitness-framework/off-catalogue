@@ -125,7 +125,8 @@ public final class ReportIngest {
             issuer,
             report.kid(),
             payloadJcs,
-            clock.instant().truncatedTo(ChronoUnit.MICROS));
+            clock.instant().truncatedTo(ChronoUnit.MICROS),
+            report.credential());
     StoreResult result;
     try {
       result =
