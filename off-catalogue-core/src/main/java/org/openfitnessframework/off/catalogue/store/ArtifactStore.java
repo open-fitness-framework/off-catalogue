@@ -1,0 +1,352 @@
+package org.openfitnessframework.off.catalogue.store;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import javax.sql.DataSource;
+import org.jdbi.v3.core.Handle;
+import org.jdbi.v3.core.Jdbi;
+import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.store.StoreRejectedException.Reason;
+import org.openfitnessframework.off.catalogue.store.StoreResult.Outcome;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The one write path and the read path of every artifact. Bytes are stored exactly as received,
+ * write-once, addressed by their SHA-256 digest: report, profile and definition in PostgreSQL (at
+ * most 1 MiB), every other type in the {@link BlobStore}. The blob is written before the row that
+ * makes it visible.
+ */
+public final class ArtifactStore {
+
+  /** The largest report, profile or definition: 1 MiB. */
+  public static final int MAX_DATABASE_SIZE = 1024 * 1024;
+
+  /** The most refs on one versions page. */
+  public static final int MAX_PAGE_SIZE = 1000;
+
+  private static final Logger LOG = LoggerFactory.getLogger(ArtifactStore.class);
+
+  private final Jdbi jdbi;
+  private final BlobStore blobStore;
+  private final Clock clock;
+  private final Path tempDir;
+
+  /**
+   * Creates the store.
+   *
+   * @param dataSource the catalogue database (migrated)
+   * @param blobStore the blob store for the blob-store types
+   * @param clock the clock for {@code storedAt}
+   * @param tempDir directory for blob-type uploads while their digest is computed
+   */
+  public ArtifactStore(DataSource dataSource, BlobStore blobStore, Clock clock, Path tempDir) {
+    this.jdbi = Jdbi.create(dataSource);
+    this.blobStore = Objects.requireNonNull(blobStore, "blobStore");
+    this.clock = Objects.requireNonNull(clock, "clock");
+    this.tempDir = Objects.requireNonNull(tempDir, "tempDir");
+  }
+
+  /**
+   * Stores an artifact. Validates the request, computes the digest over exactly the received bytes
+   * and keeps them write-once. Storing the same bytes again only adds the id.
+   *
+   * @param request type, media type, id and the expected digest
+   * @param content the bytes; read to the end, not closed
+   * @return the digest and what changed
+   * @throws StoreRejectedException if the artifact is refused; nothing is stored
+   * @throws BlobStoreUnavailableException if the blob store cannot be used
+   * @throws IOException if reading the content or the temporary file fails
+   */
+  public StoreResult store(StoreRequest request, InputStream content) throws IOException {
+    ArtifactType type =
+        ArtifactType.fromSpecName(request.artifactType())
+            .orElseThrow(() ->
+                new StoreRejectedException(Reason.UNKNOWN_ARTIFACT_TYPE, "Unknown artifact type."));
+    if (!MediaTypes.isValid(request.mediaType())) {
+      throw new StoreRejectedException(Reason.INVALID_MEDIA_TYPE, "Invalid media type.");
+    }
+    String id = request.id();
+    if (type.hasIds()) {
+      if (id == null) {
+        throw new StoreRejectedException(Reason.ID_REQUIRED, "An id is required.");
+      }
+      if (!ArtifactIds.isValid(id)) {
+        throw new StoreRejectedException(
+            Reason.INVALID_ID, "The id must be an absolute URI of at most 2048 characters.");
+      }
+    } else if (id != null) {
+      throw new StoreRejectedException(
+          Reason.ID_NOT_ALLOWED, "Evidence is held by digest only, without an id.");
+    }
+    String expected = request.expectedDigest();
+    if (expected != null && !Sha256.isValid(expected)) {
+      throw new StoreRejectedException(
+          Reason.INVALID_EXPECTED_DIGEST,
+          "The expected digest must be 64 lowercase hex characters.");
+    }
+    Candidate candidate = new Candidate(type, request.mediaType(), id, expected);
+    return type.inDatabase()
+        ? storeInDatabase(candidate, content)
+        : storeInBlobStore(candidate, content);
+  }
+
+  private record Candidate(
+      ArtifactType type, String mediaType, @Nullable String id, @Nullable String expected) {}
+
+  private StoreResult storeInDatabase(Candidate candidate, InputStream content) throws IOException {
+    MessageDigest md = Sha256.newMessageDigest();
+    byte[] bytes = new DigestInputStream(content, md).readNBytes(MAX_DATABASE_SIZE + 1);
+    if (bytes.length > MAX_DATABASE_SIZE) {
+      throw new StoreRejectedException(
+          Reason.TOO_LARGE, "A " + candidate.type().specName() + " must not be larger than 1 MiB.");
+    }
+    Sha256 digest = checkDigest(candidate, md);
+    return persist(candidate, digest, bytes.length, bytes);
+  }
+
+  private StoreResult storeInBlobStore(Candidate candidate, InputStream content)
+      throws IOException {
+    Files.createDirectories(tempDir);
+    Path temp = Files.createTempFile(tempDir, "ofc-upload-", ".tmp");
+    try {
+      MessageDigest md = Sha256.newMessageDigest();
+      long size;
+      try (OutputStream out = Files.newOutputStream(temp)) {
+        size = new DigestInputStream(content, md).transferTo(out);
+      }
+      Sha256 digest = checkDigest(candidate, md);
+      Optional<Artifact> existing = find(digest);
+      if (existing.isPresent()) {
+        // Held already: refuse a different type or media type, otherwise only add the id
+        checkSameKind(existing.get(), candidate);
+      } else if (blobStore.put(digest, temp, size) == BlobStore.PutOutcome.ALREADY_EXISTS) {
+        LOG.debug("blob.exists digest={}", digest);
+      }
+      return persist(candidate, digest, size, null);
+    } finally {
+      Files.deleteIfExists(temp);
+    }
+  }
+
+  private static Sha256 checkDigest(Candidate candidate, MessageDigest md) {
+    Sha256 digest = Sha256.ofBytes(md.digest());
+    String expected = candidate.expected();
+    if (expected != null && !expected.equals(digest.hex())) {
+      throw new StoreRejectedException(
+          Reason.DIGEST_MISMATCH, "The bytes do not match the expected digest.");
+    }
+    return digest;
+  }
+
+  private static void checkSameKind(Artifact existing, Candidate candidate) {
+    if (existing.type() != candidate.type()
+        || !existing.mediaType().equals(candidate.mediaType())) {
+      throw new StoreRejectedException(
+          Reason.CONFLICTING_TYPE,
+          "The digest is already held with another artifact type or media type.");
+    }
+  }
+
+  private StoreResult persist(
+      Candidate candidate, Sha256 digest, long size, byte @Nullable [] bytes) {
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    String location = candidate.type().inDatabase() ? "database" : "blob";
+    StoreResult result =
+        jdbi.inTransaction(handle -> {
+          int inserted =
+              handle
+                  .createUpdate(ArtifactQueries.INSERT_ARTIFACT)
+                  .bind(0, digest.hex())
+                  .bind(1, candidate.type().specName())
+                  .bind(2, candidate.mediaType())
+                  .bind(3, size)
+                  .bind(4, OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+                  .bind(5, location)
+                  .bind(6, bytes)
+                  .execute();
+          // Another caller may have stored the digest first; its row is visible now
+          Artifact stored =
+              find(handle, digest)
+                  .orElseThrow(() -> new IllegalStateException("Artifact row missing."));
+          checkSameKind(stored, candidate);
+          String id = candidate.id();
+          int idAdded = 0;
+          if (id != null) {
+            idAdded =
+                handle
+                    .createUpdate(ArtifactQueries.INSERT_ID)
+                    .bind(0, id)
+                    .bind(1, digest.hex())
+                    .bind(2, OffsetDateTime.ofInstant(stored.storedAt(), ZoneOffset.UTC))
+                    .execute();
+          }
+          Outcome outcome =
+              inserted > 0 ? Outcome.STORED : idAdded > 0 ? Outcome.ID_ADDED : Outcome.UNCHANGED;
+          return new StoreResult(digest, outcome);
+        });
+    if (result.outcome() == Outcome.STORED) {
+      LOG.info(
+          "artifact.stored digest={} artifactType={} size={} location={}",
+          digest,
+          candidate.type().specName(),
+          size,
+          candidate.type().inDatabase() ? "database" : blobStore.kind());
+    }
+    return result;
+  }
+
+  /**
+   * Finds an artifact by digest.
+   *
+   * @param digest the digest
+   * @return its metadata, or empty if the catalogue does not hold it
+   */
+  public Optional<Artifact> find(Sha256 digest) {
+    return jdbi.withHandle(handle -> find(handle, digest));
+  }
+
+  private static Optional<Artifact> find(Handle handle, Sha256 digest) {
+    return handle
+        .createQuery(ArtifactQueries.FIND_BY_DIGEST)
+        .bind(0, digest.hex())
+        .map((rs, ctx) -> artifact(rs))
+        .findOne();
+  }
+
+  private static Artifact artifact(ResultSet rs) throws SQLException {
+    String typeName = rs.getString("artifact_type");
+    ArtifactType type =
+        ArtifactType.fromSpecName(typeName)
+            .orElseThrow(() -> new IllegalStateException("Unknown artifact type in the database."));
+    return new Artifact(
+        new Sha256(rs.getString("digest")),
+        type,
+        rs.getString("media_type"),
+        rs.getLong("size"),
+        rs.getObject("stored_at", OffsetDateTime.class).toInstant());
+  }
+
+  /**
+   * Whether the artifact is held under the id (the exact {@code ArtifactRef}).
+   *
+   * @param id the id, compared exactly
+   * @param digest the digest
+   * @return true if the pair is held
+   */
+  public boolean isHeldUnder(String id, Sha256 digest) {
+    return jdbi.withHandle(handle ->
+        handle
+            .createQuery(ArtifactQueries.HELD_UNDER)
+            .bind(0, id)
+            .bind(1, digest.hex())
+            .mapTo(Integer.class)
+            .findOne()
+            .isPresent());
+  }
+
+  /**
+   * The ids an artifact is held under, sorted.
+   *
+   * @param digest the digest
+   * @param limit the most ids to return
+   * @return at most {@code limit} ids in byte order
+   */
+  public List<String> ids(Sha256 digest, int limit) {
+    return jdbi.withHandle(handle ->
+        handle
+            .createQuery(ArtifactQueries.IDS_OF_DIGEST)
+            .bind(0, digest.hex())
+            .bind(1, limit)
+            .mapTo(String.class)
+            .list());
+  }
+
+  /**
+   * One page of the refs held for an id, oldest first ({@code storedAt}, then digest).
+   *
+   * @param id the id, compared exactly
+   * @param cursor the opaque cursor from the previous page, or null for the first page
+   * @param limit page size, 1 to 1000
+   * @return the page, with the cursor of the next one if there are more
+   * @throws InvalidCursorException if the cursor is malformed or belongs to another id
+   */
+  public VersionsPage versions(String id, @Nullable String cursor, int limit) {
+    if (limit < 1 || limit > MAX_PAGE_SIZE) {
+      throw new IllegalArgumentException("limit must be 1 to " + MAX_PAGE_SIZE);
+    }
+    VersionsCursor after = cursor == null ? null : VersionsCursor.decode(cursor, id);
+    List<ArtifactRef> rows =
+        jdbi.withHandle(handle -> {
+          var query =
+              handle.createQuery(
+                  after == null ? ArtifactQueries.VERSIONS_FIRST : ArtifactQueries.VERSIONS_AFTER);
+          query.bind(0, id);
+          int next = 1;
+          if (after != null) {
+            query.bind(next++, OffsetDateTime.ofInstant(after.storedAt(), ZoneOffset.UTC));
+            query.bind(next++, after.digest().hex());
+          }
+          query.bind(next, limit + 1);
+          return query.map((rs, ctx) -> new ArtifactRef(id, artifact(rs))).list();
+        });
+    if (rows.size() <= limit) {
+      return new VersionsPage(rows, null);
+    }
+    List<ArtifactRef> page = new ArrayList<>(rows.subList(0, limit));
+    Artifact last = page.get(page.size() - 1).artifact();
+    return new VersionsPage(page, new VersionsCursor(last.storedAt(), last.digest()).encode(id));
+  }
+
+  /**
+   * Opens the bytes of an artifact. Bytes from PostgreSQL are read at once (at most 1 MiB); bytes
+   * from the blob store are streamed.
+   *
+   * @param artifact an artifact found by {@link #find}
+   * @return the stored bytes; the caller closes the stream
+   * @throws BlobNotFoundException if the blob store has no object for the artifact
+   * @throws BlobStoreUnavailableException if the blob store cannot be used
+   */
+  public InputStream open(Artifact artifact) {
+    if (artifact.inBlobStore()) {
+      return blobStore.open(artifact.digest());
+    }
+    byte[] bytes =
+        jdbi.withHandle(handle ->
+            handle
+                .createQuery(ArtifactQueries.CONTENT_BY_DIGEST)
+                .bind(0, artifact.digest().hex())
+                .mapTo(byte[].class)
+                .findOne()
+                .orElseThrow(() -> new IllegalStateException("Artifact content missing.")));
+    return new ByteArrayInputStream(bytes);
+  }
+
+  /**
+   * Checks that the bytes of an artifact can be served, without reading them.
+   *
+   * @param artifact an artifact found by {@link #find}
+   * @return true if the bytes exist (always for PostgreSQL artifacts)
+   * @throws BlobStoreUnavailableException if the blob store cannot be used
+   */
+  public boolean bytesAvailable(Artifact artifact) {
+    return !artifact.inBlobStore() || blobStore.exists(artifact.digest());
+  }
+}

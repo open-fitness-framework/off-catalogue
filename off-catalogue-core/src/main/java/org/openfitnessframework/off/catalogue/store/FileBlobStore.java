@@ -1,0 +1,122 @@
+package org.openfitnessframework.off.catalogue.store;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+
+/**
+ * Blob store in a content-addressed directory: {@code <dir>/sha256/<hex>}. Bytes are written to a
+ * temporary file in {@code <dir>/tmp} and then hard-linked to the final name, which fails if the
+ * name exists; so a final name only ever holds complete bytes and is never replaced.
+ */
+public final class FileBlobStore implements BlobStore {
+
+  private final Path objects;
+  private final Path staging;
+
+  /**
+   * Creates the store and its directories.
+   *
+   * @param root the store directory
+   * @throws UncheckedIOException if the directories cannot be created
+   */
+  public FileBlobStore(Path root) {
+    this.objects = root.resolve("sha256");
+    this.staging = root.resolve("tmp");
+    try {
+      Files.createDirectories(objects);
+      Files.createDirectories(staging);
+    } catch (IOException e) {
+      throw new UncheckedIOException("Cannot create the blob directory.", e);
+    }
+  }
+
+  private Path path(Sha256 digest) {
+    return objects.resolve(digest.hex());
+  }
+
+  @Override
+  public PutOutcome put(Sha256 digest, Path source, long size) {
+    if (Files.exists(path(digest))) {
+      return PutOutcome.ALREADY_EXISTS;
+    }
+    try (InputStream in = Files.newInputStream(source)) {
+      return write(digest, in);
+    } catch (IOException e) {
+      throw new BlobStoreUnavailableException("File blob store I/O error", false, e);
+    }
+  }
+
+  /**
+   * Writes a stream under its digest: complete bytes in a temporary file first, then the final
+   * name. If the stream fails, the temporary file is removed and the final name never appears.
+   *
+   * @param digest the digest of the stream's content
+   * @param in the content
+   * @return whether the object was written
+   * @throws IOException if reading or writing fails
+   */
+  PutOutcome write(Sha256 digest, InputStream in) throws IOException {
+    Path temp = Files.createTempFile(staging, digest.hex(), ".part");
+    try {
+      try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE);
+          OutputStream out = Channels.newOutputStream(channel)) {
+        in.transferTo(out);
+        out.flush();
+        channel.force(true);
+      }
+      return link(temp, path(digest));
+    } finally {
+      Files.deleteIfExists(temp);
+    }
+  }
+
+  private static PutOutcome link(Path temp, Path target) throws IOException {
+    try {
+      Files.createLink(target, temp);
+      return PutOutcome.CREATED;
+    } catch (FileAlreadyExistsException e) {
+      return PutOutcome.ALREADY_EXISTS;
+    } catch (UnsupportedOperationException e) {
+      // Filesystems without hard links: an atomic rename, only if the name is still free
+      if (Files.exists(target)) {
+        return PutOutcome.ALREADY_EXISTS;
+      }
+      Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+      return PutOutcome.CREATED;
+    }
+  }
+
+  @Override
+  public InputStream open(Sha256 digest) {
+    try {
+      return Files.newInputStream(path(digest));
+    } catch (NoSuchFileException e) {
+      throw new BlobNotFoundException(digest);
+    } catch (IOException e) {
+      throw new BlobStoreUnavailableException("File blob store I/O error", false, e);
+    }
+  }
+
+  @Override
+  public boolean exists(Sha256 digest) {
+    if (!Files.isDirectory(objects)) {
+      throw new BlobStoreUnavailableException("File blob store directory missing", true, null);
+    }
+    return Files.isRegularFile(path(digest));
+  }
+
+  @Override
+  public String kind() {
+    return "file";
+  }
+}

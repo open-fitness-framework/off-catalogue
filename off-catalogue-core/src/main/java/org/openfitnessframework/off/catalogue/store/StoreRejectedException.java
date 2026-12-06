@@ -1,0 +1,51 @@
+package org.openfitnessframework.off.catalogue.store;
+
+/** The store refused an artifact; nothing was stored. */
+public final class StoreRejectedException extends RuntimeException {
+
+  private static final long serialVersionUID = 1L;
+
+  /** Why an artifact was refused. */
+  public enum Reason {
+    /** The artifact type is not one of the nine. */
+    UNKNOWN_ARTIFACT_TYPE,
+    /** The media type is not syntactically a media type. */
+    INVALID_MEDIA_TYPE,
+    /** The expected digest is not 64 lowercase hexadecimal characters. */
+    INVALID_EXPECTED_DIGEST,
+    /** The expected digest differs from the computed one. */
+    DIGEST_MISMATCH,
+    /** A report, profile or definition larger than 1 MiB. */
+    TOO_LARGE,
+    /** An artifact other than evidence without an id. */
+    ID_REQUIRED,
+    /** An id that is not an absolute URI of at most 2048 characters. */
+    INVALID_ID,
+    /** Evidence with an id: evidence is held by digest only. */
+    ID_NOT_ALLOWED,
+    /** The digest is already held with another artifact type or media type. */
+    CONFLICTING_TYPE
+  }
+
+  private final Reason reason;
+
+  /**
+   * Creates the exception.
+   *
+   * @param reason why
+   * @param message English explanation without artifact bytes
+   */
+  public StoreRejectedException(Reason reason, String message) {
+    super(message);
+    this.reason = reason;
+  }
+
+  /**
+   * Why the artifact was refused.
+   *
+   * @return the reason
+   */
+  public Reason reason() {
+    return reason;
+  }
+}

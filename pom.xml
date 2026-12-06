@@ -148,6 +148,12 @@
         <artifactId>jspecify</artifactId>
         <version>${jspecify.version}</version>
       </dependency>
+      <!-- Compile time only: the AWS SDK classes carry these annotations (-Werror otherwise warns) -->
+      <dependency>
+        <groupId>com.google.errorprone</groupId>
+        <artifactId>error_prone_annotations</artifactId>
+        <version>${errorprone.version}</version>
+      </dependency>
       <dependency>
         <groupId>io.javalin</groupId>
         <artifactId>javalin</artifactId>
