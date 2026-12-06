@@ -36,11 +36,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.store.StoreRejectedException.Reason;
 import org.openfitnessframework.off.catalogue.store.StoreResult.Outcome;
 import org.slf4j.LoggerFactory;
 
 class ArtifactStoreIntegrationTest {
+
+  private static final Publisher PUBLISHER = new Publisher("test-publisher", null);
 
   private static final String JSON = "application/json";
   private static final Instant NOW = Instant.parse("2026-12-06T12:00:00.123456789Z");
@@ -82,7 +85,8 @@ class ArtifactStoreIntegrationTest {
   }
 
   private StoreResult put(String type, @Nullable String id, byte[] bytes) throws IOException {
-    return store.store(new StoreRequest(type, JSON, id, null), new ByteArrayInputStream(bytes));
+    return store.store(
+        PUBLISHER, new StoreRequest(type, JSON, id, null), new ByteArrayInputStream(bytes));
   }
 
   private static byte[] utf8(String s) {
@@ -184,6 +188,7 @@ class ArtifactStoreIntegrationTest {
     byte[] bytes = utf8("expected");
     StoreResult result =
         store.store(
+            PUBLISHER,
             new StoreRequest("evidence", "text/plain", null, Sha256.of(bytes).hex()),
             new ByteArrayInputStream(bytes));
     assertThat(result.outcome()).isEqualTo(Outcome.STORED);
@@ -221,7 +226,8 @@ class ArtifactStoreIntegrationTest {
 
   private void assertRejected(StoreRequest request, Reason reason)
       throws SQLException, IOException {
-    assertThatThrownBy(() -> store.store(request, new ByteArrayInputStream(utf8("content"))))
+    assertThatThrownBy(
+            () -> store.store(PUBLISHER, request, new ByteArrayInputStream(utf8("content"))))
         .isInstanceOfSatisfying(
             StoreRejectedException.class, e -> assertThat(e.reason()).isEqualTo(reason));
     assertThat(count("SELECT count(*) FROM artifact")).isZero();
@@ -266,6 +272,7 @@ class ArtifactStoreIntegrationTest {
         .isInstanceOf(StoreRejectedException.class);
     assertThatThrownBy(() ->
             store.store(
+                PUBLISHER,
                 new StoreRequest("report", "text/plain", "urn:r", null),
                 new ByteArrayInputStream(bytes)))
         .isInstanceOf(StoreRejectedException.class);
@@ -293,7 +300,7 @@ class ArtifactStoreIntegrationTest {
       for (int i = 0; i < 4; i++) {
         String id = "urn:c" + i;
         calls.add(() -> put("method", id, blob));
-        calls.add(() -> put("report", id, report));
+        calls.add(() -> put("report", id + "r", report));
       }
       List<Outcome> outcomes = new ArrayList<>();
       for (Future<StoreResult> f : pool.invokeAll(calls)) {
@@ -346,8 +353,10 @@ class ArtifactStoreIntegrationTest {
                 + digest
                 + " artifactType=report size="
                 + bytes.length
-                + " location=database");
-    assertThat(lines).anyMatch(l -> l.endsWith("artifactType=codelist size=16 location=file"));
+                + " location=database publisher=\"test-publisher\"");
+    assertThat(lines)
+        .anyMatch(l ->
+            l.endsWith("artifactType=codelist size=16 location=file publisher=\"test-publisher\""));
     assertThat(String.join("\n", lines))
         .doesNotContain("secret-looking-content")
         .doesNotContain("codelist-content");
@@ -375,7 +384,8 @@ class ArtifactStoreIntegrationTest {
       ArtifactStore timed =
           new ArtifactStore(pool, blobStore, Clock.fixed(at, ZoneOffset.UTC), temp);
       byte[] bytes = utf8("version " + i);
-      timed.store(new StoreRequest("profile", JSON, id, null), new ByteArrayInputStream(bytes));
+      timed.store(
+          PUBLISHER, new StoreRequest("profile", JSON, id, null), new ByteArrayInputStream(bytes));
       expected.add(Sha256.of(bytes));
     }
     put("profile", "https://example.org/other", utf8("other"));

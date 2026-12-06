@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
  * AC-27: with at least 100,000 stored artifacts, every lookup of the artifact store uses an index
  * and no sequential scan on the artifact tables. Runs the exact SQL of {@link ArtifactQueries}.
  */
-class ArtifactQueriesExplainTest {
+public class ArtifactQueriesExplainTest {
 
   private static final int ARTIFACTS = 100_000;
   private static final String MANY = "https://example.org/many-versions";
@@ -58,9 +58,35 @@ class ArtifactQueriesExplainTest {
               + MANY
               + "', digest, stored_at FROM artifact"
               + " WHERE artifact_type = 'profile' ORDER BY stored_at LIMIT 2000");
+      seedOwnershipAndProvenance(s);
       s.execute("ANALYZE artifact");
       s.execute("ANALYZE artifact_id");
     }
+  }
+
+  /**
+   * PROJ-5 rows: one held id per id (report ids without owner), 1,000 owners, provenance for every
+   * digest and every pair. Public so that the ownership EXPLAIN test seeds the same way.
+   */
+  public static void seedOwnershipAndProvenance(Statement s) throws SQLException {
+    s.execute(
+        "INSERT INTO held_id (id, artifact_type, owner_sub, created_at)"
+            + " SELECT DISTINCT ON (i.id) i.id, a.artifact_type,"
+            + " CASE WHEN a.artifact_type = 'report' THEN NULL"
+            + " ELSE 'sub-' || (abs(hashtext(i.id)) % 1000) END, i.stored_at"
+            + " FROM artifact_id i JOIN artifact a ON a.digest = i.digest"
+            + " ORDER BY i.id, i.stored_at");
+    s.execute(
+        "INSERT INTO artifact_provenance (digest, publisher_sub, publisher_label, recorded_at)"
+            + " SELECT digest, 'sub-' || (abs(hashtext(digest)) % 1000), 'Label', stored_at"
+            + " FROM artifact");
+    s.execute(
+        "INSERT INTO artifact_id_provenance (id, digest, publisher_sub, publisher_label,"
+            + " recorded_at) SELECT id, digest, 'sub-' || (abs(hashtext(id)) % 1000), NULL,"
+            + " stored_at FROM artifact_id");
+    s.execute("ANALYZE held_id");
+    s.execute("ANALYZE artifact_provenance");
+    s.execute("ANALYZE artifact_id_provenance");
   }
 
   @AfterAll
@@ -137,7 +163,10 @@ class ArtifactQueriesExplainTest {
   void versionsUseTheVersionsIndex() throws SQLException {
     String first = plan(ArtifactQueries.VERSIONS_FIRST, MANY, 101);
     assertIndexOnly(first, "artifact_id_versions");
-    assertThat(first).contains("artifact_pkey").doesNotContain("Sort");
+    assertThat(first)
+        .contains("artifact_pkey")
+        .contains("artifact_id_provenance_pkey")
+        .doesNotContain("Sort");
 
     String after =
         plan(
@@ -147,6 +176,22 @@ class ArtifactQueriesExplainTest {
             someDigest(),
             101);
     assertIndexOnly(after, "artifact_id_versions");
-    assertThat(after).contains("artifact_pkey").doesNotContain("Sort");
+    assertThat(after)
+        .contains("artifact_pkey")
+        .contains("artifact_id_provenance_pkey")
+        .doesNotContain("Sort");
+  }
+
+  @Test
+  void ownerAndTypeOfAnIdUseTheHeldIdKey() throws SQLException {
+    String id = "https://example.org/artifacts/4242";
+    assertIndexOnly(plan(ArtifactQueries.HELD_ID, id), "held_id_pkey");
+    assertIndexOnly(plan(ArtifactQueries.HELD_ID_FOR_SHARE, id), "held_id_pkey");
+  }
+
+  @Test
+  void theLabelOfADigestUsesTheProvenanceKey() throws SQLException {
+    assertIndexOnly(
+        plan(ArtifactQueries.LABEL_OF_DIGEST, someDigest()), "artifact_provenance_pkey");
   }
 }

@@ -23,6 +23,7 @@ import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.store.StoreRejectedException.Reason;
 import org.openfitnessframework.off.catalogue.store.StoreResult.Outcome;
 import org.slf4j.Logger;
@@ -33,6 +34,12 @@ import org.slf4j.LoggerFactory;
  * write-once, addressed by their SHA-256 digest: report, profile and definition in PostgreSQL (at
  * most 1 MiB), every other type in the {@link BlobStore}. The blob is written before the row that
  * makes it visible.
+ *
+ * <p>Every store names its {@link Publisher}. The first publisher of an id owns it, and an id keeps
+ * the artifact type of its first publication (report ids have no owner, evidence has no id). The
+ * ownership check and the write of a new id happen in one transaction, backed by the unique key of
+ * {@code held_id}. Provenance (sub, label, time) is recorded with every new digest and every new id
+ * + digest pair.
  */
 public final class ArtifactStore {
 
@@ -68,6 +75,7 @@ public final class ArtifactStore {
    * Stores an artifact. Validates the request, computes the digest over exactly the received bytes
    * and keeps them write-once. Storing the same bytes again only adds the id.
    *
+   * @param publisher the checked publisher (gateway {@code sub} and label)
    * @param request type, media type, id and the expected digest
    * @param content the bytes; read to the end, not closed
    * @return the digest and what changed
@@ -75,7 +83,22 @@ public final class ArtifactStore {
    * @throws BlobStoreUnavailableException if the blob store cannot be used
    * @throws IOException if reading the content or the temporary file fails
    */
-  public StoreResult store(StoreRequest request, InputStream content) throws IOException {
+  public StoreResult store(Publisher publisher, StoreRequest request, InputStream content)
+      throws IOException {
+    Objects.requireNonNull(publisher, "publisher");
+    try {
+      return storeChecked(publisher, request, content);
+    } catch (StoreRejectedException e) {
+      LOG.info(
+          "artifact.store_refused reason={} publisher={}",
+          e.reason(),
+          Publisher.quote(publisher.sub()));
+      throw e;
+    }
+  }
+
+  private StoreResult storeChecked(Publisher publisher, StoreRequest request, InputStream content)
+      throws IOException {
     ArtifactType type =
         ArtifactType.fromSpecName(request.artifactType())
             .orElseThrow(() ->
@@ -102,14 +125,56 @@ public final class ArtifactStore {
           Reason.INVALID_EXPECTED_DIGEST,
           "The expected digest must be 64 lowercase hex characters.");
     }
-    Candidate candidate = new Candidate(type, request.mediaType(), id, expected);
+    Candidate candidate = new Candidate(publisher, type, request.mediaType(), id, expected);
+    if (id != null) {
+      // Early refusal, before any bytes are written; checked again in the transaction
+      jdbi.useHandle(handle -> checkHeldId(handle, ArtifactQueries.HELD_ID, candidate, id));
+    }
     return type.inDatabase()
         ? storeInDatabase(candidate, content)
         : storeInBlobStore(candidate, content);
   }
 
   private record Candidate(
-      ArtifactType type, String mediaType, @Nullable String id, @Nullable String expected) {}
+      Publisher publisher,
+      ArtifactType type,
+      String mediaType,
+      @Nullable String id,
+      @Nullable String expected) {}
+
+  /**
+   * Refuses the store if the id has another artifact type or, unless it is a report id, another
+   * owner or none. Does nothing if the id is not held yet.
+   */
+  private static void checkHeldId(Handle handle, String sql, Candidate candidate, String id) {
+    handle
+        .createQuery(sql)
+        .bind(0, id)
+        .map((rs, ctx) -> new HeldId(rs.getString("artifact_type"), rs.getString("owner_sub")))
+        .findOne()
+        .ifPresent(held -> checkHeldId(held, candidate));
+  }
+
+  private record HeldId(String artifactType, @Nullable String ownerSub) {}
+
+  private static void checkHeldId(HeldId held, Candidate candidate) {
+    if (!held.artifactType().equals(candidate.type().specName())) {
+      throw new StoreRejectedException(
+          Reason.CONFLICTING_ID_TYPE, "The id is already held with another artifact type.");
+    }
+    if (candidate.type() == ArtifactType.REPORT) {
+      return;
+    }
+    String owner = held.ownerSub();
+    if (owner == null) {
+      throw new StoreRejectedException(
+          Reason.ID_WITHOUT_OWNER, "The id has no owner yet; an operator has to assign one.");
+    }
+    if (!owner.equals(candidate.publisher().sub())) {
+      throw new StoreRejectedException(
+          Reason.ID_OWNED_BY_ANOTHER_PUBLISHER, "The id belongs to another publisher.");
+    }
+  }
 
   private StoreResult storeInDatabase(Candidate candidate, InputStream content) throws IOException {
     MessageDigest md = Sha256.newMessageDigest();
@@ -138,7 +203,10 @@ public final class ArtifactStore {
         // Held already: refuse a different type or media type, otherwise only add the id
         checkSameKind(existing.get(), candidate);
       } else if (blobStore.put(digest, temp, size) == BlobStore.PutOutcome.ALREADY_EXISTS) {
-        LOG.debug("blob.exists digest={}", digest);
+        LOG.debug(
+            "blob.exists digest={} publisher={}",
+            digest,
+            Publisher.quote(candidate.publisher().sub()));
       }
       return persist(candidate, digest, size, null);
     } finally {
@@ -168,6 +236,8 @@ public final class ArtifactStore {
   private StoreResult persist(
       Candidate candidate, Sha256 digest, long size, byte @Nullable [] bytes) {
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    OffsetDateTime nowUtc = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+    Publisher publisher = candidate.publisher();
     String location = candidate.type().inDatabase() ? "database" : "blob";
     StoreResult result =
         jdbi.inTransaction(handle -> {
@@ -178,7 +248,7 @@ public final class ArtifactStore {
                   .bind(1, candidate.type().specName())
                   .bind(2, candidate.mediaType())
                   .bind(3, size)
-                  .bind(4, OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+                  .bind(4, nowUtc)
                   .bind(5, location)
                   .bind(6, bytes)
                   .execute();
@@ -187,9 +257,27 @@ public final class ArtifactStore {
               find(handle, digest)
                   .orElseThrow(() -> new IllegalStateException("Artifact row missing."));
           checkSameKind(stored, candidate);
+          if (inserted > 0) {
+            handle
+                .createUpdate(ArtifactQueries.INSERT_PROVENANCE)
+                .bind(0, digest.hex())
+                .bind(1, publisher.sub())
+                .bind(2, publisher.label())
+                .bind(3, nowUtc)
+                .execute();
+          }
           String id = candidate.id();
           int idAdded = 0;
           if (id != null) {
+            // A parallel first store of the same id waits here until the other one commits
+            handle
+                .createUpdate(ArtifactQueries.INSERT_HELD_ID)
+                .bind(0, id)
+                .bind(1, candidate.type().specName())
+                .bind(2, candidate.type() == ArtifactType.REPORT ? null : publisher.sub())
+                .bind(3, nowUtc)
+                .execute();
+            checkHeldId(handle, ArtifactQueries.HELD_ID_FOR_SHARE, candidate, id);
             idAdded =
                 handle
                     .createUpdate(ArtifactQueries.INSERT_ID)
@@ -197,18 +285,36 @@ public final class ArtifactStore {
                     .bind(1, digest.hex())
                     .bind(2, OffsetDateTime.ofInstant(stored.storedAt(), ZoneOffset.UTC))
                     .execute();
+            if (idAdded > 0) {
+              handle
+                  .createUpdate(ArtifactQueries.INSERT_ID_PROVENANCE)
+                  .bind(0, id)
+                  .bind(1, digest.hex())
+                  .bind(2, publisher.sub())
+                  .bind(3, publisher.label())
+                  .bind(4, nowUtc)
+                  .execute();
+            }
           }
           Outcome outcome =
               inserted > 0 ? Outcome.STORED : idAdded > 0 ? Outcome.ID_ADDED : Outcome.UNCHANGED;
           return new StoreResult(digest, outcome);
         });
+    String sub = Publisher.quote(publisher.sub());
     if (result.outcome() == Outcome.STORED) {
       LOG.info(
-          "artifact.stored digest={} artifactType={} size={} location={}",
+          "artifact.stored digest={} artifactType={} size={} location={} publisher={}",
           digest,
           candidate.type().specName(),
           size,
-          candidate.type().inDatabase() ? "database" : blobStore.kind());
+          candidate.type().inDatabase() ? "database" : blobStore.kind(),
+          sub);
+    } else if (result.outcome() == Outcome.ID_ADDED) {
+      LOG.info(
+          "artifact.id_added digest={} artifactType={} publisher={}",
+          digest,
+          candidate.type().specName(),
+          sub);
     }
     return result;
   }
@@ -221,6 +327,22 @@ public final class ArtifactStore {
    */
   public Optional<Artifact> find(Sha256 digest) {
     return jdbi.withHandle(handle -> find(handle, digest));
+  }
+
+  /**
+   * The publisher label recorded when a digest was first stored.
+   *
+   * @param digest the digest
+   * @return the label, or empty if none was recorded (or the digest is not held)
+   */
+  public Optional<String> publisherLabel(Sha256 digest) {
+    return jdbi.withHandle(handle ->
+        handle
+            .createQuery(ArtifactQueries.LABEL_OF_DIGEST)
+            .bind(0, digest.hex())
+            .map((rs, ctx) -> Optional.ofNullable(rs.getString(1)))
+            .findOne()
+            .flatMap(label -> label));
   }
 
   private static Optional<Artifact> find(Handle handle, Sha256 digest) {
@@ -305,7 +427,9 @@ public final class ArtifactStore {
             query.bind(next++, after.digest().hex());
           }
           query.bind(next, limit + 1);
-          return query.map((rs, ctx) -> new ArtifactRef(id, artifact(rs))).list();
+          return query
+              .map((rs, ctx) -> new ArtifactRef(id, artifact(rs), rs.getString("publisher_label")))
+              .list();
         });
     if (rows.size() <= limit) {
       return new VersionsPage(rows, null);

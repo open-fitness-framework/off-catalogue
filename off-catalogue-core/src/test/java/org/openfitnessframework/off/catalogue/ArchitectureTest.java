@@ -31,13 +31,24 @@ class ArchitectureTest {
   }
 
   @Test
-  void usesTheNetworkOnlyInTheS3BlobStore() {
+  void usesTheNetworkOnlyInTheFetcherAndTheS3BlobStore() {
+    noClasses()
+        .that()
+        .resideOutsideOfPackages("..catalogue.store.s3..", "..catalogue.fetch..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage("java.net..", "javax.net..")
+        .check(core);
+  }
+
+  @Test
+  void usesTheAwsSdkOnlyInTheS3BlobStore() {
     noClasses()
         .that()
         .resideOutsideOfPackage("..catalogue.store.s3..")
         .should()
         .dependOnClassesThat()
-        .resideInAnyPackage("java.net..", "software.amazon.awssdk..")
+        .resideInAnyPackage("software.amazon.awssdk..")
         .check(core);
   }
 }

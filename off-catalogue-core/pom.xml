@@ -52,6 +52,11 @@
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-api</artifactId>
     </dependency>
+    <!-- Strict JSON for JWKS documents -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
     <!-- S3 blob store: url-connection-client only (no Netty, no Apache client), docs/stack.md -->
     <dependency>
       <groupId>software.amazon.awssdk</groupId>

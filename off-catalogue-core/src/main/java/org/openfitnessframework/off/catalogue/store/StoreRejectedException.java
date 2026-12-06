@@ -24,7 +24,13 @@ public final class StoreRejectedException extends RuntimeException {
     /** Evidence with an id: evidence is held by digest only. */
     ID_NOT_ALLOWED,
     /** The digest is already held with another artifact type or media type. */
-    CONFLICTING_TYPE
+    CONFLICTING_TYPE,
+    /** The id is held with another artifact type: every digest under one id has the same type. */
+    CONFLICTING_ID_TYPE,
+    /** The id belongs to another publisher. */
+    ID_OWNED_BY_ANOTHER_PUBLISHER,
+    /** The id was held before ownership existed and has no owner; only an operator assigns one. */
+    ID_WITHOUT_OWNER
   }
 
   private final Reason reason;
