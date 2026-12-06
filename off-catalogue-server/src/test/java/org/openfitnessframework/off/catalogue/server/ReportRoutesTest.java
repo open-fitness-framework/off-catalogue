@@ -398,7 +398,21 @@ class ReportRoutesTest {
     assertThat(code(gzip)).isEqualTo("UNSUPPORTED_CONTENT_ENCODING");
 
     byte[] large = new byte[ReportIngest.MAX_BYTES + 1];
-    HttpResponse<byte[]> tooLarge = publish(large);
+    // Expect: 100-continue, so that the client sends no body the server refuses unread (a body
+    // written into a connection the server has already closed ends in a broken pipe)
+    HttpResponse<byte[]> tooLarge =
+        validated(
+            "POST",
+            "/v1/reports",
+            CLIENT.send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + app.port() + "/v1/reports"))
+                    .timeout(Duration.ofSeconds(20))
+                    .expectContinue(true)
+                    .header("Authorization", bearer)
+                    .header("Content-Type", VC)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(large))
+                    .build(),
+                ofBytes()));
     assertThat(tooLarge.statusCode()).isEqualTo(413);
     assertThat(code(tooLarge)).isEqualTo("UPLOAD_TOO_LARGE");
     // Without Content-Length: refused as soon as the body passes 1 MiB

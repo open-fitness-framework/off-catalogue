@@ -709,7 +709,7 @@ class PublicationRoutesTest {
             .header("Content-Type", "application/json")
             .POST(
                 HttpRequest.BodyPublishers.ofInputStream(
-                    () -> new ByteArrayInputStream(new byte[4 << 20])))
+                    () -> new ByteArrayInputStream(new byte[ArtifactStore.MAX_DATABASE_SIZE + 1])))
             .build();
     HttpResponse<byte[]> response = validated("POST", DEFINITIONS, CLIENT.send(request, ofBytes()));
 
