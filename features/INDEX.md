@@ -14,7 +14,7 @@ Next free ID: PROJ-17
 | PROJ-6 | Profile and definition publication: off-core validation, resolvable pins, immutable versions | Product | Planned | [PROJ-6-profile-definition-publication](PROJ-6-profile-definition-publication/) |
 | PROJ-7 | Report ingest: strict JWS and credential structure, issuer JWKS signature check with Section 13 controls and cache, equivocation flag | Product | Planned | [PROJ-7-report-ingest](PROJ-7-report-ingest/) |
 | PROJ-8 | Indexes and search API: snapshot binding, requirements (definitions with parameters), purposes, definitions used | Product | Roadmap | |
-| PROJ-9 | Issuer directory | Product | Roadmap | |
+| PROJ-9 | Issuer directory: issuers from stored reports with their JWKS link, keys used and report count, `GET /v1/issuers` | Product | Planned | [PROJ-9-issuer-directory](PROJ-9-issuer-directory/) |
 | PROJ-10 | Performance at scale: 1M-report data set, `EXPLAIN` gate, latency budgets, memory limits | Product | Roadmap | |
 | PROJ-11 | Specification guides end to end: the OVA request builder's scenarios served by the OFC alone | Product | Roadmap | |
 | PROJ-12 | Withdrawal and legal deletion: owner withdrawal from search, operator deletion with tombstone | Product | Roadmap | |
