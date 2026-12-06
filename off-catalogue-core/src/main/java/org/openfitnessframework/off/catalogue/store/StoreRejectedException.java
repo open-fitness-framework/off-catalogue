@@ -30,7 +30,11 @@ public final class StoreRejectedException extends RuntimeException {
     /** The id belongs to another publisher. */
     ID_OWNED_BY_ANOTHER_PUBLISHER,
     /** The id was held before ownership existed and has no owner; only an operator assigns one. */
-    ID_WITHOUT_OWNER
+    ID_WITHOUT_OWNER,
+    /** The id + version of a profile or definition already names another digest. */
+    VERSION_TAKEN,
+    /** A document summary that does not fit the request (type or id differ). */
+    INVALID_DOCUMENT
   }
 
   private final Reason reason;

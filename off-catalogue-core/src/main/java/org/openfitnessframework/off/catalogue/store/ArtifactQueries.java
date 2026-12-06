@@ -53,9 +53,11 @@ final class ArtifactQueries {
       "SELECT id FROM artifact_id WHERE digest = ? ORDER BY id LIMIT ?";
 
   private static final String VERSIONS_SELECT =
-      "SELECT i.digest, a.artifact_type, a.media_type, a.size, i.stored_at, p.publisher_label"
+      "SELECT i.digest, a.artifact_type, a.media_type, a.size, i.stored_at, p.publisher_label,"
+          + " v.version"
           + " FROM artifact_id i JOIN artifact a ON a.digest = i.digest"
           + " LEFT JOIN artifact_id_provenance p ON p.id = i.id AND p.digest = i.digest"
+          + " LEFT JOIN published_version v ON v.digest = i.digest AND v.id = i.id"
           + " WHERE i.id = ?";
 
   private static final String VERSIONS_ORDER = " ORDER BY i.stored_at, i.digest LIMIT ?";
@@ -66,4 +68,22 @@ final class ArtifactQueries {
   /** By id with a cursor. */
   static final String VERSIONS_AFTER =
       VERSIONS_SELECT + " AND (i.stored_at, i.digest) > (?, ?)" + VERSIONS_ORDER;
+
+  static final String INSERT_VERSION =
+      "INSERT INTO published_version (digest, id, version, artifact_type, name, kind, purpose_id)"
+          + " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING";
+
+  /** The digest that an id + version names. */
+  static final String DIGEST_OF_VERSION =
+      "SELECT digest FROM published_version WHERE id = ? AND version = ?";
+
+  /** The document summary of a digest. */
+  static final String SUMMARY_OF_DIGEST =
+      "SELECT artifact_type, id, version, name, kind, purpose_id FROM published_version"
+          + " WHERE digest = ?";
+
+  /** The bytes of a definition held under exactly this id + digest. */
+  static final String DEFINITION_CONTENT =
+      "SELECT a.content FROM artifact_id i JOIN artifact a ON a.digest = i.digest"
+          + " WHERE i.id = ? AND i.digest = ? AND a.artifact_type = 'definition'";
 }

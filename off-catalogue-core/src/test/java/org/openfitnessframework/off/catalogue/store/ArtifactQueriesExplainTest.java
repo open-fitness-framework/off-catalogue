@@ -59,6 +59,7 @@ public class ArtifactQueriesExplainTest {
               + "', digest, stored_at FROM artifact"
               + " WHERE artifact_type = 'profile' ORDER BY stored_at LIMIT 2000");
       seedOwnershipAndProvenance(s);
+      seedPublishedVersions(s);
       s.execute("ANALYZE artifact");
       s.execute("ANALYZE artifact_id");
     }
@@ -87,6 +88,33 @@ public class ArtifactQueriesExplainTest {
     s.execute("ANALYZE held_id");
     s.execute("ANALYZE artifact_provenance");
     s.execute("ANALYZE artifact_id_provenance");
+  }
+
+  /** PROJ-6 rows: one published version per profile and definition id (except {@link #MANY}). */
+  private static void seedPublishedVersions(Statement s) throws SQLException {
+    s.execute(
+        "INSERT INTO published_version (digest, id, version, artifact_type, name, kind,"
+            + " purpose_id)"
+            + " SELECT i.digest, i.id, '1.' || (abs(hashtext(i.id)) % 100), a.artifact_type,"
+            + " 'Name', CASE WHEN a.artifact_type = 'definition' THEN 'test' END,"
+            + " CASE WHEN a.artifact_type = 'profile' THEN 'https://example.org/purpose' END"
+            + " FROM artifact_id i JOIN artifact a ON a.digest = i.digest"
+            + " WHERE a.artifact_type IN ('profile', 'definition') AND i.id <> '"
+            + MANY
+            + "'");
+    s.execute("ANALYZE published_version");
+  }
+
+  private static String someDefinition() throws SQLException {
+    try (Connection c = pool.getConnection();
+        Statement s = c.createStatement();
+        ResultSet rs =
+            s.executeQuery(
+                "SELECT id, digest FROM published_version WHERE artifact_type = 'definition'"
+                    + " ORDER BY digest LIMIT 1")) {
+      rs.next();
+      return rs.getString(1) + " " + rs.getString(2);
+    }
   }
 
   @AfterAll
@@ -166,6 +194,7 @@ public class ArtifactQueriesExplainTest {
     assertThat(first)
         .contains("artifact_pkey")
         .contains("artifact_id_provenance_pkey")
+        .containsPattern("Index (Only )?Scan using published_version_(pkey|id_version_key)")
         .doesNotContain("Sort");
 
     String after =
@@ -193,5 +222,29 @@ public class ArtifactQueriesExplainTest {
   void theLabelOfADigestUsesTheProvenanceKey() throws SQLException {
     assertIndexOnly(
         plan(ArtifactQueries.LABEL_OF_DIGEST, someDigest()), "artifact_provenance_pkey");
+  }
+
+  @Test
+  void theDigestOfAVersionUsesTheIdVersionKey() throws SQLException {
+    String[] definition = someDefinition().split(" ", -1);
+    assertIndexOnly(
+        plan(ArtifactQueries.DIGEST_OF_VERSION, definition[0], "1.0"),
+        "published_version_id_version_key");
+  }
+
+  @Test
+  void theSummaryOfADigestUsesThePublishedVersionKey() throws SQLException {
+    String[] definition = someDefinition().split(" ", -1);
+    assertIndexOnly(
+        plan(ArtifactQueries.SUMMARY_OF_DIGEST, definition[1]), "published_version_pkey");
+  }
+
+  @Test
+  void aPinnedDefinitionUsesTheIdAndArtifactKeys() throws SQLException {
+    String[] definition = someDefinition().split(" ", -1);
+    assertThat(plan(ArtifactQueries.DEFINITION_CONTENT, definition[0], definition[1]))
+        .doesNotContain("Seq Scan")
+        .containsPattern("Index (Only )?Scan using artifact_id_(pkey|by_digest)")
+        .contains("artifact_pkey");
   }
 }

@@ -19,7 +19,7 @@
   </properties>
 
   <dependencies>
-    <!-- Report verification, JCS and the JSON model (PROJ-7) -->
+    <!-- Report verification, JCS and the JSON model (PROJ-7); profile and definition checks (PROJ-6) -->
     <dependency>
       <groupId>org.open-fitness-framework</groupId>
       <artifactId>off-core</artifactId>

@@ -8,5 +8,7 @@ import org.jspecify.annotations.Nullable;
  * @param id the id
  * @param artifact the artifact
  * @param publisherLabel the publisher label recorded when this id + digest pair was added, or null
+ * @param version the {@code version} of a published profile or definition, or null
  */
-public record ArtifactRef(String id, Artifact artifact, @Nullable String publisherLabel) {}
+public record ArtifactRef(
+    String id, Artifact artifact, @Nullable String publisherLabel, @Nullable String version) {}

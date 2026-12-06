@@ -169,8 +169,12 @@ public final class ArtifactStore {
           Reason.INVALID_EXPECTED_DIGEST,
           "The expected digest must be 64 lowercase hex characters.");
     }
+    DocumentSummary document = request.document();
+    if (document != null) {
+      checkDocument(document, type, id);
+    }
     Candidate candidate =
-        new Candidate(publisher, type, request.mediaType(), id, expected, inTransaction);
+        new Candidate(publisher, type, request.mediaType(), id, expected, document, inTransaction);
     if (id != null) {
       // Early refusal, before any bytes are written; checked again in the transaction
       jdbi.useHandle(handle -> checkHeldId(handle, ArtifactQueries.HELD_ID, candidate, id));
@@ -180,13 +184,45 @@ public final class ArtifactStore {
         : storeInBlobStore(candidate, content);
   }
 
+  /**
+   * Refuses a later store under the id early: another artifact type, or (except for report ids)
+   * another owner or none. Does nothing if the id is not held yet. The store checks again in its
+   * transaction.
+   *
+   * @param publisher the checked publisher
+   * @param type the artifact type to be stored
+   * @param id the id
+   * @throws StoreRejectedException with {@code CONFLICTING_ID_TYPE}, {@code
+   *     ID_OWNED_BY_ANOTHER_PUBLISHER} or {@code ID_WITHOUT_OWNER}
+   */
+  public void checkIdAccess(Publisher publisher, ArtifactType type, String id) {
+    Candidate candidate =
+        new Candidate(publisher, type, "application/octet-stream", id, null, null, null);
+    jdbi.useHandle(handle -> checkHeldId(handle, ArtifactQueries.HELD_ID, candidate, id));
+  }
+
   private record Candidate(
       Publisher publisher,
       ArtifactType type,
       String mediaType,
       @Nullable String id,
       @Nullable String expected,
+      @Nullable DocumentSummary document,
       @Nullable InTransaction inTransaction) {}
+
+  private static void checkDocument(
+      DocumentSummary document, ArtifactType type, @Nullable String id) {
+    if (document.type() != type || !document.id().equals(id)) {
+      throw new StoreRejectedException(
+          Reason.INVALID_DOCUMENT, "The document summary does not fit the artifact type or id.");
+    }
+    int length = document.version().length();
+    if (length < 1 || length > DocumentSummary.MAX_VERSION_LENGTH) {
+      throw new StoreRejectedException(
+          Reason.INVALID_DOCUMENT,
+          "The version must have 1 to " + DocumentSummary.MAX_VERSION_LENGTH + " characters.");
+    }
+  }
 
   /**
    * Refuses the store if the id has another artifact type or, unless it is a report id, another
@@ -342,6 +378,10 @@ public final class ArtifactStore {
                   .execute();
             }
           }
+          DocumentSummary document = candidate.document();
+          if (document != null && id != null) {
+            insertVersion(handle, document, digest);
+          }
           Outcome outcome =
               inserted > 0 ? Outcome.STORED : idAdded > 0 ? Outcome.ID_ADDED : Outcome.UNCHANGED;
           InTransaction more = candidate.inTransaction();
@@ -367,6 +407,98 @@ public final class ArtifactStore {
           sub);
     }
     return result;
+  }
+
+  /**
+   * Records the version of a document; refuses it if its id + version names another digest. A
+   * parallel first store of the same id + version waits on the unique key until the other one
+   * commits or rolls back.
+   */
+  private static void insertVersion(Handle handle, DocumentSummary document, Sha256 digest) {
+    handle
+        .createUpdate(ArtifactQueries.INSERT_VERSION)
+        .bind(0, digest.hex())
+        .bind(1, document.id())
+        .bind(2, document.version())
+        .bind(3, document.type().specName())
+        .bind(4, document.name())
+        .bind(5, document.kind())
+        .bind(6, document.purposeId())
+        .execute();
+    Optional<Sha256> named = digestOfVersion(handle, document.id(), document.version());
+    if (named.isEmpty()) {
+      throw new StoreRejectedException(
+          Reason.INVALID_DOCUMENT, "The digest is already recorded with another id or version.");
+    }
+    if (!named.get().equals(digest)) {
+      throw new StoreRejectedException(
+          Reason.VERSION_TAKEN, "This version of the id is already held with other bytes.");
+    }
+  }
+
+  /**
+   * The digest an id + version of a profile or definition names.
+   *
+   * @param id the document id, compared exactly
+   * @param version the version, compared exactly
+   * @return the digest, or empty if the id + version is not held
+   */
+  public Optional<Sha256> digestOfVersion(String id, String version) {
+    return jdbi.withHandle(handle -> digestOfVersion(handle, id, version));
+  }
+
+  private static Optional<Sha256> digestOfVersion(Handle handle, String id, String version) {
+    return handle
+        .createQuery(ArtifactQueries.DIGEST_OF_VERSION)
+        .bind(0, id)
+        .bind(1, version)
+        .map((rs, ctx) -> new Sha256(rs.getString(1)))
+        .findOne();
+  }
+
+  /**
+   * The document summary of a published profile or definition.
+   *
+   * @param digest the digest
+   * @return the summary, or empty for other artifacts and unknown digests
+   */
+  public Optional<DocumentSummary> summary(Sha256 digest) {
+    return jdbi.withHandle(handle ->
+        handle
+            .createQuery(ArtifactQueries.SUMMARY_OF_DIGEST)
+            .bind(0, digest.hex())
+            .map((rs, ctx) -> summary(rs))
+            .findOne());
+  }
+
+  private static DocumentSummary summary(ResultSet rs) throws SQLException {
+    ArtifactType type =
+        ArtifactType.fromSpecName(rs.getString("artifact_type"))
+            .orElseThrow(() -> new IllegalStateException("Unknown artifact type in the database."));
+    return new DocumentSummary(
+        type,
+        rs.getString("id"),
+        rs.getString("version"),
+        rs.getString("name"),
+        rs.getString("kind"),
+        rs.getString("purpose_id"));
+  }
+
+  /**
+   * The bytes of an assertion definition held under exactly this id + digest.
+   *
+   * @param id the id, compared exactly
+   * @param digest the digest
+   * @return the stored bytes, or empty if the pair is not held or is not a definition
+   */
+  public Optional<byte[]> definitionContent(String id, Sha256 digest) {
+    return jdbi.withHandle(handle ->
+        handle
+            .createQuery(ArtifactQueries.DEFINITION_CONTENT)
+            .bind(0, id)
+            .bind(1, digest.hex())
+            .mapTo(byte[].class)
+            .findOne());
   }
 
   /**
@@ -478,7 +610,9 @@ public final class ArtifactStore {
           }
           query.bind(next, limit + 1);
           return query
-              .map((rs, ctx) -> new ArtifactRef(id, artifact(rs), rs.getString("publisher_label")))
+              .map((rs, ctx) ->
+                  new ArtifactRef(
+                      id, artifact(rs), rs.getString("publisher_label"), rs.getString("version")))
               .list();
         });
     if (rows.size() <= limit) {
