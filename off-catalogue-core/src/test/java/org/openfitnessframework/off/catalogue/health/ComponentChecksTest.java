@@ -97,4 +97,32 @@ class ComponentChecksTest {
       assertThatThrownBy(jwks::check).isInstanceOf(ComponentDownException.class);
     }
   }
+
+  @Test
+  void onlyAConnectWithoutASpecificCauseIsATimeout() {
+    assertThat(DatabaseHealth.noConnectionInTime(new java.sql.SQLException("x", "08001")))
+        .isFalse();
+    assertThat(DatabaseHealth.noConnectionInTime(new java.sql.SQLTransientConnectionException("x")))
+        .isTrue();
+    assertThat(
+            DatabaseHealth.noConnectionInTime(
+                new java.sql.SQLTransientConnectionException(
+                    "x", null, new java.sql.SQLException("y", "08001"))))
+        .isFalse();
+    assertThat(
+            DatabaseHealth.noConnectionInTime(
+                new java.sql.SQLTransientConnectionException(
+                    "x", null, new java.sql.SQLException("y", "28P01"))))
+        .isFalse();
+    assertThat(
+            DatabaseHealth.noConnectionInTime(
+                new java.sql.SQLTransientConnectionException(
+                    "x", null, new java.sql.SQLException("y", "08003"))))
+        .isTrue();
+    assertThat(
+            DatabaseHealth.noConnectionInTime(
+                new java.sql.SQLTransientConnectionException(
+                    "x", null, new java.sql.SQLException("y"))))
+        .isTrue();
+  }
 }
