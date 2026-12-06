@@ -80,3 +80,13 @@ Yes, a skeleton: `ofc serve` with the health and OpenAPI endpoints and `ofc migr
 - **Decision:** Chainguard MinIO pinned by digest | **Alternative:** a community fork image, or an S3 emulator other than MinIO | **Trade-off:** the digest has to be bumped by hand (Dependabot does not read compose files); in return a maintained build of the real MinIO (2026-12-06)
 - **Decision:** separate gate steps plus `./mvnw -B verify` in `ci.yml` | **Alternative:** only `./mvnw -B verify` | **Trade-off:** format and compile run twice per job; in return the summary names the failing gate and shows every gate's result (2026-12-06)
 - **Decision:** health bodies as tiny JSON (`{"status":"up"}` / `{"status":"down"}`) | **Alternative:** empty bodies | **Trade-off:** none for the pipeline (it only checks the status code); PROJ-3 may refine the format (2026-12-06)
+
+## Implementation
+
+- **Core** (`…catalogue.db`): `Database` (HikariCP pool that never connects at creation, 2 s connection timeout), `DatabaseReadiness` (connection plus validity check, only the SQL state is logged), `Migrations` (Flyway, `classpath:db/migration`), `DatabaseSettings` (never prints the password). First migration `V1__baseline.sql` without tables. `DatabaseIntegrationTest` runs on embedded PostgreSQL 19 in the normal test phase, so it is part of `./mvnw -B test` and `verify`.
+- **Server**: `ofc` with `serve`, `migrate`, `version` (picocli; exit codes 0/2/3 as in the design system; every option also as an environment variable). `CatalogueServer` serves `/livez`, `/readyz` (`Cache-Control: no-store`, body only `{"status":"up"|"down"}`) and `/openapi.json`. Logs are JSON lines through Logback's `JsonEncoder`. The shade plugin builds `off-catalogue-server/target/ofc.jar`.
+- **Image**: two stages; the launcher script `off-catalogue-server/src/main/docker/ofc` is a file instead of a Dockerfile heredoc, because hadolint 2.12 (used by the pipeline) cannot parse heredocs. User `ofc` (uid 10001).
+- **Test environment**: passwords for PostgreSQL and the OFC reach the containers as files from compose `configs`; MinIO itself gets its test password as an environment variable, because its `…_FILE` variables only read Docker swarm secrets.
+- **Convergence**: `jakarta.annotation-api` is pinned to 2.1.1 in the parent POM, because Jetty (via Javalin) pulls two versions.
+- **Coverage gate** for `off-catalogue-server`: 80 % lines, 70 % branches.
+- Checked locally on Java 21 and Java 25 (Temurin 25.0.5): `./mvnw -B verify` green on both.
