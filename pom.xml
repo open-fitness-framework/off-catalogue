@@ -74,7 +74,7 @@
     <slf4j.version>2.0.20</slf4j.version>
     <logback.version>1.6.8</logback.version>
     <!-- Convergence only: Jetty (via Javalin) pulls 2.1.1 and 2.1.0; pinned to the newer one -->
-    <jakarta-annotation-api.version>2.1.1</jakarta-annotation-api.version>
+    <jakarta-annotation-api.version>3.0.0</jakarta-annotation-api.version>
 
     <!-- Test dependencies -->
     <junit.version>6.1.3</junit.version>
