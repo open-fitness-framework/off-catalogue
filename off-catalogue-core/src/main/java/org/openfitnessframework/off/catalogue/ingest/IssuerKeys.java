@@ -97,7 +97,7 @@ public final class IssuerKeys {
   private record Failure(boolean temporary, String cause) {}
 
   /** The state of one issuer; guarded by its lock. */
-  private static final class Entry {
+  private static final class Cached {
     final ReentrantLock lock = new ReentrantLock();
     @Nullable Map<String, P256PublicKey> keys;
     @Nullable Instant keysFetchedAt;
@@ -109,7 +109,7 @@ public final class IssuerKeys {
   private final Clock clock;
   private final Settings settings;
   private final ReentrantLock mapLock = new ReentrantLock();
-  private final LinkedHashMap<String, Entry> entries;
+  private final LinkedHashMap<String, Cached> entries;
 
   /**
    * Creates the cache.
@@ -128,7 +128,7 @@ public final class IssuerKeys {
           private static final long serialVersionUID = 1L;
 
           @Override
-          protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
+          protected boolean removeEldestEntry(Map.Entry<String, Cached> eldest) {
             return size() > max;
           }
         };
@@ -145,7 +145,7 @@ public final class IssuerKeys {
     if (issuer.length() > MAX_ISSUER_LENGTH) {
       return new Lookup(Status.UNUSABLE, null, "issuer URI longer than 2048 characters");
     }
-    Entry entry = entry(issuer);
+    Cached entry = entry(issuer);
     entry.lock.lock();
     try {
       Instant now = clock.instant();
@@ -185,16 +185,16 @@ public final class IssuerKeys {
     }
   }
 
-  private Entry entry(String issuer) {
+  private Cached entry(String issuer) {
     mapLock.lock();
     try {
-      return entries.computeIfAbsent(issuer, unused -> new Entry());
+      return entries.computeIfAbsent(issuer, unused -> new Cached());
     } finally {
       mapLock.unlock();
     }
   }
 
-  private @Nullable P256PublicKey freshKey(Entry entry, String kid, Instant now) {
+  private @Nullable P256PublicKey freshKey(Cached entry, String kid, Instant now) {
     Map<String, P256PublicKey> keys = entry.keys;
     Instant fetchedAt = entry.keysFetchedAt;
     if (keys == null
@@ -205,7 +205,7 @@ public final class IssuerKeys {
     return keys.get(kid);
   }
 
-  private void fetch(Entry entry, String issuer, Instant now) {
+  private void fetch(Cached entry, String issuer, Instant now) {
     entry.lastFetchAt = now;
     String description = IssuerJwksFetcher.describe(issuer);
     try {
@@ -230,7 +230,7 @@ public final class IssuerKeys {
     }
   }
 
-  private static void failed(Entry entry, String description, Failure failure) {
+  private static void failed(Cached entry, String description, Failure failure) {
     entry.lastFailure = failure;
     LOG.warn(
         "jwks.fetch_failed issuer={} temporary={} cause=\"{}\"",

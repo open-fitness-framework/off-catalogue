@@ -292,11 +292,11 @@ class SafeFetcherTest {
   }
 
   @Test
-  void aClosedPortIsAFailedFetch() throws IOException {
-    int port = server.port();
-    server.close();
+  void aClosedPortIsAFailedFetch() {
+    // Port 1 is privileged: nothing in the test run can listen there. A freed ephemeral port
+    // may be handed to another socket and answer.
     assertThatThrownBy(
-            () -> fetcher("gateway.test").fetch(URI.create("http://gateway.test:" + port), true))
+            () -> fetcher("gateway.test").fetch(URI.create("http://gateway.test:1"), true))
         .hasMessage("connection failed");
   }
 
