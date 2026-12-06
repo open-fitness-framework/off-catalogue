@@ -60,7 +60,7 @@
 - ✅ EC-11: `--from` moves ids of several types; the type lock is unchanged.
 
 ## Bugs
-None open. Found and fixed during the build: the on-demand refetch after a failed start used the same 30-second budget as the unknown-`kid` refetch, so a key rotation right after the first request waited 30 seconds; the two triggers now have separate limits (`PublisherRoutesTest.aKeyRotationTriggersOneRefetch`).
+None open. Found and fixed during the build: the first CI run of the pull request showed that the PROJ-4 container test `ContainersE2EIT` seeded a report and a profile under the same id, which the type lock (AC-18) now refuses as intended; the test now uses one id per type. In that run `PublisherE2EIT` was already green in the CI test environment, so the OFC container reaches the test gateway on the runner. Also: the on-demand refetch after a failed start used the same 30-second budget as the unknown-`kid` refetch, so a key rotation right after the first request waited 30 seconds; the two triggers now have separate limits (`PublisherRoutesTest.aKeyRotationTriggersOneRefetch`).
 
 ## Security
 - Algorithm confusion: keys are looked up by `kid` and algorithm; an RS256 signature presented as ES256 fails; `none`/`HS*` refused before any key lookup.
