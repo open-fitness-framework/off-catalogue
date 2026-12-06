@@ -3,7 +3,7 @@
 # Runtime stage: Eclipse Temurin 21 JRE, non-root. Default command "ofc serve"; "ofc migrate"
 # runs from the same image (override the command).
 
-FROM eclipse-temurin:21-jdk-noble AS build
+FROM eclipse-temurin:24-jdk-noble AS build
 WORKDIR /src
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml .java-version LICENSE ./
@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     ./mvnw -B -q -DskipTests -pl off-catalogue-server -am package \
     && cp off-catalogue-server/target/ofc.jar /ofc.jar
 
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:24-jre-noble
 RUN groupadd --system --gid 10001 ofc \
     && useradd --system --uid 10001 --gid ofc --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin ofc
 ARG GIT_COMMIT=unknown
