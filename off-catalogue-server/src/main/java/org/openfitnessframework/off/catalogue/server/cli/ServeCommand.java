@@ -13,9 +13,11 @@ import org.openfitnessframework.off.catalogue.fetch.IssuerJwksFetcher;
 import org.openfitnessframework.off.catalogue.ingest.IssuerKeys;
 import org.openfitnessframework.off.catalogue.ingest.ReportIngest;
 import org.openfitnessframework.off.catalogue.ingest.ReportRecords;
+import org.openfitnessframework.off.catalogue.issuer.IssuerDirectory;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
 import org.openfitnessframework.off.catalogue.server.ArtifactRoutes;
 import org.openfitnessframework.off.catalogue.server.CatalogueServer;
+import org.openfitnessframework.off.catalogue.server.IssuerRoutes;
 import org.openfitnessframework.off.catalogue.server.OpenApiDocument;
 import org.openfitnessframework.off.catalogue.server.PublicUrls;
 import org.openfitnessframework.off.catalogue.server.PublisherRoutes;
@@ -131,6 +133,7 @@ final class ServeCommand implements Callable<Integer> {
             artifacts,
             urls,
             gatewaySetup.authenticator());
+    IssuerRoutes issuers = new IssuerRoutes(new IssuerDirectory(pool), urls);
     PublisherRoutes publisher = new PublisherRoutes(gatewaySetup.authenticator());
     UploadRoutes uploads =
         new UploadRoutes(store, artifacts, urls, gatewaySetup.authenticator(), uploadSettings);
@@ -145,6 +148,7 @@ final class ServeCommand implements Callable<Integer> {
               publisher.register(routes);
               uploads.register(routes);
               reports.register(routes);
+              issuers.register(routes);
             });
     Running running = new Running(app, pool, blobs, gatewaySetup);
     try {

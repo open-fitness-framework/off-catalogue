@@ -27,6 +27,11 @@ tags:
     description: |
       Publishing signed reports. The catalogue keeps what off-core accepts with the key the issuer
       publishes and flags equivocations; it never decides which reports to trust.
+  - name: issuers
+    description: |
+      The issuer directory: the issuers that have reports in the catalogue, where they publish
+      their keys, which keys they used and when. It lists issuers for findability only and is
+      filled only from stored reports; being listed implies no trust, validity or fitness.
   - name: publishers
     description: |
       Publishers check their gateway token before they publish. This is the one `GET` endpoint
@@ -798,6 +803,100 @@ paths:
                         const: 503
                       code:
                         enum: [GATEWAY_NOT_CONFIGURED, GATEWAY_JWKS_UNAVAILABLE, ISSUER_JWKS_UNAVAILABLE]
+  /v1/issuers:
+    get:
+      operationId: listIssuers
+      tags: [issuers]
+      summary: The issuer directory
+      description: |
+        The issuers that have reports in the catalogue, sorted by issuer URI in byte order, in
+        keyset pages. An issuer appears with its first stored report and is never registered,
+        edited or removed through the API. The directory lists issuers for findability: being
+        listed implies no trust, validity or fitness. Evaluators confirm an issuer's keys out of
+        band before they pin them.
+
+        `issuer` finds exactly one issuer, `prefix` every issuer whose URI starts with the given
+        string; both are percent-decoded (UTF-8, `+` stays a plus sign) and compared exactly. They
+        cannot be combined. No match gives an empty list.
+      parameters:
+        - name: issuer
+          in: query
+          required: false
+          description: Exactly this issuer URI (an absolute URI, at most 2048 characters).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+        - name: prefix
+          in: query
+          required: false
+          description: Every issuer whose URI starts with this string (at most 2048 characters).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1 to 1000.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from the `next` link of the previous page, for the same filter.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: One page of the directory.
+          headers:
+            Link:
+              description: '`<url>; rel="next"` when there is a next page; absent on the last page.'
+              schema:
+                type: string
+                pattern: '^<[^>]+>; rel="next"$'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerPage"
+              example:
+                items:
+                  - issuer: https://issuer.example/jwks
+                    jwksUrl: https://issuer.example/jwks
+                    firstReportAt: "2026-11-02T09:15:00.123456Z"
+                    lastReportAt: "2026-12-06T12:00:00Z"
+                    reportCount: 2
+                    kids:
+                      - kid: https://issuer.example/keys/2
+                        firstReportAt: "2026-12-06T12:00:00Z"
+                        lastReportAt: "2026-12-06T12:00:00Z"
+                      - kid: https://issuer.example/keys/1
+                        firstReportAt: "2026-11-02T09:15:00.123456Z"
+                        lastReportAt: "2026-11-02T09:15:00.123456Z"
+                    kidsTruncated: false
+                next: /v1/issuers?limit=1&cursor=aTEuMGEx
+        "400":
+          description: "`issuer` and `prefix` together; `issuer` empty, repeated, longer than 2048 characters or not an absolute URI; `prefix` empty, repeated or longer than 2048 characters; `limit` outside 1 to 1000; or the cursor repeated, malformed or made for other filters."
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [CONFLICTING_FILTERS, INVALID_ISSUER, INVALID_PREFIX, INVALID_LIMIT, INVALID_CURSOR]
+        "500":
+          $ref: "#/components/responses/InternalError"
   /v1/publisher:
     get:
       operationId: getPublisher
@@ -1258,6 +1357,70 @@ components:
         next:
           type: string
           description: URL of the next page (the same as the `Link` header); absent on the last page.
+    IssuerEntry:
+      type: object
+      description: |
+        One issuer of the directory: observed facts from its stored reports only. Being listed
+        implies no trust, validity or fitness.
+      required: [issuer, jwksUrl, firstReportAt, lastReportAt, reportCount, kids, kidsTruncated]
+      additionalProperties: false
+      properties:
+        issuer:
+          type: string
+          description: The issuer URI, exactly as in its reports.
+        jwksUrl:
+          type: string
+          description: Where the issuer publishes its keys (the issuer URI; the catalogue fetched the keys there when it stored the reports).
+        firstReportAt:
+          type: string
+          format: date-time
+          description: When the first report digest of the issuer was stored (UTC).
+        lastReportAt:
+          type: string
+          format: date-time
+          description: When the newest report digest of the issuer was stored (UTC).
+        reportCount:
+          type: integer
+          minimum: 1
+          description: The number of distinct report ids stored for the issuer; re-signed reports and other variants under the same id count once.
+        kids:
+          type: array
+          maxItems: 100
+          description: The keys the stored reports were signed with, most recently used first (then by `kid`).
+          items:
+            $ref: "#/components/schemas/IssuerKid"
+        kidsTruncated:
+          type: boolean
+          description: True if the issuer has used more keys than the 100 listed.
+    IssuerKid:
+      type: object
+      required: [kid, firstReportAt, lastReportAt]
+      additionalProperties: false
+      properties:
+        kid:
+          type: string
+          description: The `kid` of the protected header.
+        firstReportAt:
+          type: string
+          format: date-time
+          description: When the first report digest signed with this key was stored (UTC).
+        lastReportAt:
+          type: string
+          format: date-time
+          description: When the newest report digest signed with this key was stored (UTC).
+    IssuerPage:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/IssuerEntry"
+        next:
+          type: string
+          description: URL of the next page (the same as the `Link` header); absent on the last page.
     Problem:
       type: object
       description: RFC 9457 problem details with a stable code.
@@ -1306,6 +1469,9 @@ components:
             - ISSUER_JWKS_UNUSABLE
             - ISSUER_JWKS_UNAVAILABLE
             - REPORT_ID_NOT_ACCEPTED
+            - INVALID_ISSUER
+            - INVALID_PREFIX
+            - CONFLICTING_FILTERS
         detail:
           type: string
         violations:

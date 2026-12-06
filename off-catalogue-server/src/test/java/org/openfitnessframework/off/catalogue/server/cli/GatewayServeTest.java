@@ -188,6 +188,8 @@ class GatewayServeTest {
       assertThat(response.body()).contains("GATEWAY_NOT_CONFIGURED");
       assertThat(Http.get(port, "/livez").statusCode()).isEqualTo(200);
       assertThat(Http.get(port, "/v1/artifacts?id=urn:x").statusCode()).isNotEqualTo(503);
+      // The issuer directory is public and registered (PROJ-9)
+      assertThat(Http.get(port, "/v1/issuers").statusCode()).isNotIn(404, 503);
     }
     assertThat(events()).contains("gateway.not_configured");
   }
