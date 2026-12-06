@@ -28,11 +28,11 @@
 - [ ] AC-5: Given a critical component is down, when `/health` is requested, then `status` is `down` and the response is HTTP 503; if only a non-critical one is down, `status` is `degraded` and the response is HTTP 200.
 - [ ] AC-6: Given `db` is checked, then it passes only if `SELECT 1` succeeds within its time limit and the newest migration in the image is applied.
 - [ ] AC-7: Given `storage` is checked with the S3 blob store, then it passes only if the bucket is reachable with the configured credentials and accepts writes, checked without leaving any object behind and working with object lock enabled; with the filesystem blob store, the directory must be readable and writable.
-- [ ] AC-8: Given `gateway-jwks` is checked and the gateway is unreachable, then the component is `down` but not critical while a cached JWKS younger than its configured max age exists.
+- [ ] AC-8: Given a gateway is configured, then `gateway-jwks` is `up` while the gateway JWKS cache (PROJ-5) holds a copy younger than `OFC_GATEWAY_JWKS_MAX_AGE`, and `down` otherwise; it is never critical, so while it is down `/health` answers `status: degraded` with HTTP 200 and `/readyz` keeps answering 200.
 - [ ] AC-9: Given a component does not respond, when `/health` or `/readyz` is requested, then it counts as `down` with `error: "timeout"` after at most 3 seconds, and the endpoint answers within at most 5 seconds.
 - [ ] AC-10: Given the image was built with `GIT_COMMIT` and `APP_VERSION`, then `/health` returns exactly these values in `commit` and `version`.
 - [ ] AC-11: Given a `HEALTH_TOKEN` environment variable is set, then the OFC refuses it with a startup log message and reads the token only from `HEALTH_TOKEN_FILE`.
-- [ ] AC-12: Given the E2E tests in CI, then they cover all three endpoints, including 401 without a token and a stopped PostgreSQL or MinIO (caused in the test environment) leading to `/readyz` 503.
+- [ ] AC-12: Given the E2E tests in CI, then they cover all three endpoints, including 401 without a token, and a stopped PostgreSQL and a stopped MinIO (each caused in the test environment), each leading to `/readyz` 503 while `/livez` stays 200.
 - [ ] AC-13: Given a health request, then neither the token nor component credentials appear in the response or the log.
 
 ## Edge Cases
@@ -53,3 +53,4 @@
 - `/readyz` and `/livez` stay public without details, `/health` only with a token (2026-12-06).
 - Built after PROJ-4 and PROJ-5, because its components only exist then (2026-12-06).
 - The `storage` check leaves no object behind, because the deployment may run the bucket with object lock, where probe objects could never be deleted (2026-12-06).
+- Revision after the `/to-factory` pre-check: AC-8 now follows `docs/operations.md` (section "Health"): `gateway-jwks` is up while the PROJ-5 cache holds a copy younger than its max age, because that is exactly when writes can still be authenticated, and it is never critical. AC-12 tests a stopped PostgreSQL and a stopped MinIO separately, because the storage check is what this feature adds (2026-12-06).
