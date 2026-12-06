@@ -15,7 +15,13 @@ import picocli.CommandLine.Spec;
     mixinStandardHelpOptions = true,
     description = "OFF Catalogue: repository and discovery service of the Open Fitness Framework.",
     versionProvider = Ofc.Version.class,
-    subcommands = {ServeCommand.class, MigrateCommand.class, VersionCommand.class})
+    subcommands = {
+      ServeCommand.class,
+      MigrateCommand.class,
+      OwnershipCommand.class,
+      PublisherCommand.class,
+      VersionCommand.class
+    })
 public final class Ofc implements Runnable {
 
   /** Exit code for an internal error. */

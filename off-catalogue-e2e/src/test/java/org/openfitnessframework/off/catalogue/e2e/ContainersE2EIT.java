@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 import org.openfitnessframework.off.catalogue.store.StoreRequest;
 import org.openfitnessframework.off.catalogue.store.StoreResult;
@@ -44,6 +45,8 @@ import software.amazon.awssdk.services.s3.S3Client;
 @Order(Integer.MAX_VALUE)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ContainersE2EIT {
+
+  private static final Publisher PUBLISHER = new Publisher("test-publisher", null);
 
   private static final long SIZE = 256L * 1024 * 1024;
 
@@ -84,7 +87,10 @@ class ContainersE2EIT {
     try (InputStream in = Files.newInputStream(file)) {
       stored =
           TestEnvironment.store()
-              .store(new StoreRequest("evidence", "application/octet-stream", null, null), in);
+              .store(
+                  PUBLISHER,
+                  new StoreRequest("evidence", "application/octet-stream", null, null),
+                  in);
     }
     Files.delete(file);
     Sha256 digest = stored.digest();
@@ -220,6 +226,7 @@ class ContainersE2EIT {
     String heldUnder = "evidence".equals(type) ? null : id;
     return TestEnvironment.store()
         .store(
+            PUBLISHER,
             new StoreRequest(type, mediaType, heldUnder, null),
             new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)))
         .digest();

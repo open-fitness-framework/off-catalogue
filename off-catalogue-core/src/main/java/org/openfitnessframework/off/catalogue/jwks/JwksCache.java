@@ -19,9 +19,10 @@ import org.slf4j.LoggerFactory;
 /**
  * The last good copy of one JWKS. Fetched in the background (the start never waits), refetched
  * every {@link Settings#refreshInterval()} (after {@link Settings#retryInterval()} when a fetch
- * failed). An unknown {@code kid}, or no usable copy, triggers one refetch on demand, at most one
- * every {@link Settings#onDemandInterval()} for all callers together; the caller waits for it. A
- * copy older than {@link Settings#maxAge()} is not used.
+ * failed). An unknown {@code kid} triggers one refetch on demand, at most one every {@link
+ * Settings#onDemandInterval()} for all callers together; the caller waits for it. Without a usable
+ * copy, a lookup tries one refetch under its own limit of the same interval. A copy older than
+ * {@link Settings#maxAge()} is not used.
  */
 public final class JwksCache implements AutoCloseable {
 
@@ -100,7 +101,8 @@ public final class JwksCache implements AutoCloseable {
   private final Settings settings;
   private final ReentrantLock fetchLock = new ReentrantLock();
   private volatile @Nullable Copy copy;
-  private @Nullable Instant lastOnDemand;
+  private @Nullable Instant lastUnknownKid;
+  private @Nullable Instant lastUnavailable;
   private @Nullable ScheduledExecutorService scheduler;
 
   /**
@@ -197,7 +199,7 @@ public final class JwksCache implements AutoCloseable {
   public Lookup find(String kid, String alg) {
     Copy current = usableCopy();
     if (current == null) {
-      refetchOnDemand();
+      refetchOnDemand(false);
       current = usableCopy();
       if (current == null) {
         return new Lookup(Status.UNAVAILABLE, List.of());
@@ -205,7 +207,7 @@ public final class JwksCache implements AutoCloseable {
     }
     List<PublicKey> keys = current.set().find(kid, alg);
     if (keys.isEmpty()) {
-      refetchOnDemand();
+      refetchOnDemand(true);
       Copy fresh = usableCopy();
       if (fresh == null) {
         return new Lookup(Status.UNAVAILABLE, List.of());
@@ -235,16 +237,23 @@ public final class JwksCache implements AutoCloseable {
     return age.compareTo(settings.maxAge()) < 0 ? current : null;
   }
 
-  /** At most one on-demand refetch per interval; concurrent callers wait for the running one. */
-  private void refetchOnDemand() {
+  /**
+   * At most one on-demand refetch per interval and trigger (unknown kid, no usable copy);
+   * concurrent callers wait for the running one.
+   */
+  private void refetchOnDemand(boolean unknownKid) {
     fetchLock.lock();
     try {
       Instant now = clock.instant();
-      Instant last = lastOnDemand;
+      Instant last = unknownKid ? lastUnknownKid : lastUnavailable;
       if (last != null && Duration.between(last, now).compareTo(settings.onDemandInterval()) < 0) {
         return;
       }
-      lastOnDemand = now;
+      if (unknownKid) {
+        lastUnknownKid = now;
+      } else {
+        lastUnavailable = now;
+      }
       refresh();
     } finally {
       fetchLock.unlock();

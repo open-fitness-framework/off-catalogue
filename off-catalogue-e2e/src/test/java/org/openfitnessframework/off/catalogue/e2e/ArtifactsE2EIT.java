@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 import org.openfitnessframework.off.catalogue.store.StoreRequest;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -29,6 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class ArtifactsE2EIT {
 
+  private static final Publisher PUBLISHER = new Publisher("test-publisher", null);
+
   private static final String IMMUTABLE = "public, max-age=31536000, immutable";
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -39,6 +42,7 @@ class ArtifactsE2EIT {
       throws IOException {
     return TestEnvironment.store()
         .store(
+            PUBLISHER,
             new StoreRequest(type, mediaType, id, null),
             new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)))
         .digest();

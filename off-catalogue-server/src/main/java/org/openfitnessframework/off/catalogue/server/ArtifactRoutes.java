@@ -205,6 +205,7 @@ public final class ArtifactRoutes {
     ids.stream().limit(MAX_IDS).forEach(idArray::add);
     body.put("idsTruncated", ids.size() > MAX_IDS);
     body.put("href", urls.artifactBytes(artifact.digest().hex()));
+    store.publisherLabel(artifact.digest()).ifPresent(label -> body.put("publisherLabel", label));
     json(ctx, body);
   }
 
@@ -256,6 +257,10 @@ public final class ArtifactRoutes {
     node.put("artifactType", artifact.type().specName());
     node.put("storedAt", DateTimeFormatter.ISO_INSTANT.format(artifact.storedAt()));
     node.put("href", urls.artifactBytes(artifact.digest().hex()));
+    String label = ref.publisherLabel();
+    if (label != null) {
+      node.put("publisherLabel", label);
+    }
     return node;
   }
 
