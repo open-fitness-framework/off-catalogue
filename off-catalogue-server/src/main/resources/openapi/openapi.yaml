@@ -23,6 +23,10 @@ tags:
       (id + digest), the metadata of a digest and the versions held for an id; and the upload
       of the blob-store artifact types by publishers. Bytes are served
       exactly as stored; the catalogue makes no claims about their validity, trust or fitness.
+  - name: reports
+    description: |
+      Publishing signed reports. The catalogue keeps what off-core accepts with the key the issuer
+      publishes and flags equivocations; it never decides which reports to trust.
   - name: publishers
     description: |
       Publishers check their gateway token before they publish. This is the one `GET` endpoint
@@ -552,6 +556,247 @@ paths:
                         const: 503
                       code:
                         enum: [GATEWAY_NOT_CONFIGURED, GATEWAY_JWKS_UNAVAILABLE, TOO_MANY_UPLOADS, BLOB_STORE_UNAVAILABLE, TEMPORARY_STORAGE_UNAVAILABLE]
+  /v1/reports:
+    post:
+      operationId: ingestReport
+      tags: [reports]
+      summary: Publish one signed report (raw JWS)
+      description: |
+        The request body is one report: a JWS Compact Serialization (`application/vc+jwt`) of a
+        fitness report credential (OFF 0.3 §6.1, §8.1), at most 1 MiB, stored exactly as received
+        as artifact type `report` under the credential `id`, with the media type
+        `application/vc+jwt`. Any publisher may publish a report of any issuer (relay); report ids
+        have no owner.
+
+        Before the body is read: gateway token (`503`, `401`), publisher role (`403`),
+        `Content-Encoding` (`415`), `Content-Type` (`415`; exactly `application/vc+jwt`, compared
+        case-insensitively, no parameters), `Content-Length` (`413`), `Content-Digest` (`400`).
+
+        Bytes the catalogue already holds as a report are answered with `200` at once: nothing is
+        checked again, written or fetched. New bytes are checked by off-core's `ReportVerifier`
+        with the key the issuer publishes: the credential's `issuer` URI is fetched over HTTPS as
+        a JWKS (`application/jwk-set+json` or `application/json`), and only the EC P-256 key whose
+        `kid` equals the JWS `kid` exactly is used; no other URL, never a key from the report.
+        Issuer JWKS are cached for 10 minutes per issuer (at most 1,000 issuers); an unknown `kid`
+        causes one refetch; an issuer is fetched at most once every 30 seconds.
+
+        The catalogue checks exactly what off-core checks, nothing that belongs to an evaluator
+        (validity period, freshness, trust). A stored report is a candidate, never a verdict.
+
+        Two reports of the same `issuer` and `id` whose payloads differ after JCS (RFC 8785) are an
+        equivocation (OFF §10.2): every variant is kept, and all of them carry
+        `report.equivocation: true` in their metadata.
+      security:
+        - gatewayToken: []
+      parameters:
+        - name: Content-Type
+          in: header
+          required: true
+          description: Exactly `application/vc+jwt` (case-insensitive), without parameters.
+          schema:
+            type: string
+        - name: Content-Length
+          in: header
+          required: false
+          description: The size of the body. Over 1048576 → `413` before the body is read.
+          schema:
+            type: integer
+            minimum: 0
+        - name: Content-Digest
+          in: header
+          required: false
+          description: |
+            RFC 9530: a `sha-256` member is the expected digest of the body (`422` on mismatch);
+            members of other algorithms are ignored.
+          schema:
+            type: string
+        - name: Content-Encoding
+          in: header
+          required: false
+          description: Only `identity`; anything else is `415`.
+          schema:
+            type: string
+            const: identity
+      requestBody:
+        required: true
+        description: The JWS bytes, at most 1048576. Never trimmed or changed.
+        content:
+          application/vc+jwt:
+            schema:
+              type: string
+              maxLength: 1048576
+      responses:
+        "200":
+          description: The same bytes are already held as a report. Nothing was checked, written or fetched.
+          headers:
+            Location:
+              description: The metadata URL of the digest, `/v1/artifacts/sha256/<hex>` (absolute with `OFC_PUBLIC_BASE_URL`).
+              required: true
+              schema:
+                type: string
+                pattern: "/v1/artifacts/sha256/[0-9a-f]{64}$"
+            Cache-Control:
+              $ref: "#/components/headers/PrivateNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportMetadata"
+        "201":
+          description: A new digest was stored under the credential `id` (also a re-signed report).
+          headers:
+            Location:
+              description: The metadata URL of the digest, `/v1/artifacts/sha256/<hex>` (absolute with `OFC_PUBLIC_BASE_URL`).
+              required: true
+              schema:
+                type: string
+                pattern: "/v1/artifacts/sha256/[0-9a-f]{64}$"
+            Cache-Control:
+              $ref: "#/components/headers/PrivateNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportMetadata"
+        "400":
+          description: |
+            `INVALID_CONTENT_DIGEST`: `Content-Digest` is not a valid RFC 9530 dictionary, or its
+            `sha-256` member is not a 32-byte byte sequence. `UPLOAD_INCOMPLETE`: the upload broke
+            off; nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [INVALID_CONTENT_DIGEST, UPLOAD_INCOMPLETE]
+        "401":
+          $ref: "#/components/responses/AuthenticationFailed"
+        "403":
+          description: "`PUBLISHER_ROLE_REQUIRED`: the token is valid but has no publisher role."
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 403
+                      code:
+                        const: PUBLISHER_ROLE_REQUIRED
+        "409":
+          description: |
+            `CONFLICTING_ID_TYPE`: the credential `id` already holds artifacts of another artifact
+            type. `CONFLICTING_DIGEST`: these bytes are already held with another artifact type or
+            media type. Nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 409
+                      code:
+                        enum: [CONFLICTING_ID_TYPE, CONFLICTING_DIGEST]
+        "413":
+          description: |
+            `UPLOAD_TOO_LARGE`: `Content-Length` announces more than 1048576 bytes (answered before
+            the body is read), or a body without `Content-Length` passed that limit (answered as soon
+            as it does). Nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 413
+                      code:
+                        const: UPLOAD_TOO_LARGE
+        "415":
+          description: |
+            `UNSUPPORTED_MEDIA_TYPE`: `Content-Type` is not exactly `application/vc+jwt` (parameters
+            are refused). `UNSUPPORTED_CONTENT_ENCODING`: a `Content-Encoding` other than
+            `identity`. Answered before the body is read.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 415
+                      code:
+                        enum: [UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_CONTENT_ENCODING]
+        "422":
+          description: |
+            `REPORT_REJECTED`: off-core's `ReportVerifier` refused the JWS or the credential; its
+            violations are in `violations`, unchanged (e.g. `MALFORMED_JWS`, `INVALID_HEADER`,
+            `UNSUPPORTED_ALGORITHM`, a structure violation with its JSON Pointer,
+            `INVALID_SIGNATURE`, `UNKNOWN_KEY` when the issuer's JWKS has no EC P-256 key with the
+            `kid`). `ISSUER_JWKS_UNUSABLE`: the issuer URI publishes no usable JWKS (`404`, `410`
+            or another refusing status, not a JWKS media type, not a JSON object with a `keys`
+            array, two keys with the same `kid`, private key members, larger than the size limit,
+            too many redirects, not HTTPS, or an address the network controls block).
+            `REPORT_ID_NOT_ACCEPTED`: the credential `id` is longer than 2048 characters.
+            `DIGEST_MISMATCH`: the bytes do not match `Content-Digest`. Nothing was stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 422
+                      code:
+                        enum: [REPORT_REJECTED, ISSUER_JWKS_UNUSABLE, REPORT_ID_NOT_ACCEPTED, DIGEST_MISMATCH]
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: |
+            `GATEWAY_NOT_CONFIGURED`: no gateway is configured, so publishing is switched off (no
+            `Retry-After`). `GATEWAY_JWKS_UNAVAILABLE`: no usable copy of the gateway's keys.
+            `ISSUER_JWKS_UNAVAILABLE`: the issuer's JWKS could not be fetched right now (time limit,
+            connection or TLS failure, `5xx`, `429`). Every code except `GATEWAY_NOT_CONFIGURED`
+            comes with `Retry-After`. Nothing was stored.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying; absent only with `GATEWAY_NOT_CONFIGURED`.
+              schema:
+                type: integer
+                minimum: 1
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 503
+                      code:
+                        enum: [GATEWAY_NOT_CONFIGURED, GATEWAY_JWKS_UNAVAILABLE, ISSUER_JWKS_UNAVAILABLE]
   /v1/publisher:
     get:
       operationId: getPublisher
@@ -911,6 +1156,41 @@ components:
           pattern: "/artifacts/sha256/[0-9a-f]{64}$"
         publisherLabel:
           $ref: "#/components/schemas/PublisherLabel"
+        report:
+          $ref: "#/components/schemas/ReportObject"
+    ReportMetadata:
+      description: The metadata of a report digest; always with the `report` object.
+      allOf:
+        - $ref: "#/components/schemas/ArtifactMetadata"
+        - required: [report]
+          properties:
+            artifactType:
+              const: report
+            mediaType:
+              const: application/vc+jwt
+    ReportObject:
+      type: object
+      description: |
+        Only in the metadata of report digests. Facts from the stored credential, never a
+        statement about validity, trust or fitness.
+      required: [id, issuer, kid, equivocation]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: The credential `id`, exactly as signed.
+        issuer:
+          type: string
+          description: The credential `issuer`, exactly as signed.
+        kid:
+          type: string
+          description: The `kid` of the protected header.
+        equivocation:
+          type: boolean
+          description: |
+            True when the catalogue holds another report of the same `issuer` and `id` whose
+            payload differs after JCS (OFF §10.2). Then every variant carries `true`; evaluators
+            quarantine all of them. The catalogue never decides which variant is right.
     PublisherLabel:
       type: string
       description: |
@@ -1021,5 +1301,30 @@ components:
             - DIGEST_MISMATCH
             - TOO_MANY_UPLOADS
             - TEMPORARY_STORAGE_UNAVAILABLE
+            - REPORT_REJECTED
+            - ISSUER_JWKS_UNUSABLE
+            - ISSUER_JWKS_UNAVAILABLE
+            - REPORT_ID_NOT_ACCEPTED
         detail:
           type: string
+        violations:
+          type: array
+          description: The violations of the input (`REPORT_REJECTED`), as off-core reports them.
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Violation"
+    Violation:
+      type: object
+      description: One violation of an input rule, passed through from off-core unchanged.
+      required: [code, pointer, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: The off-core violation code, e.g. `INVALID_SIGNATURE` or `UNKNOWN_MEMBER`.
+        pointer:
+          type: string
+          description: JSON Pointer (RFC 6901) into the payload; empty for the whole JWS.
+        message:
+          type: string
+          description: English text for humans; may change.

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.fetch.TestTls;
 import org.openfitnessframework.off.catalogue.server.Http;
 import org.openfitnessframework.off.catalogue.server.gateway.TestGateway;
 import org.slf4j.LoggerFactory;
@@ -118,6 +119,64 @@ class GatewayServeTest {
             "--gateway-jwks-max-age",
             "-1"),
         "OFC_GATEWAY_JWKS_MAX_AGE");
+  }
+
+  @Test
+  void anUnusableCaFileIsAUsageError() throws Exception {
+    assertUsageError(
+        serve("--fetch-ca-file", tmp.resolve("missing.pem").toString()),
+        "Invalid OFC_FETCH_CA_FILE: the file cannot be read");
+    Path empty = java.nio.file.Files.writeString(tmp.resolve("empty.pem"), "no certificate\n");
+    assertUsageError(
+        serve("--fetch-ca-file", empty.toString()),
+        "Invalid OFC_FETCH_CA_FILE: the file contains no PEM certificate");
+    TestTls tls = TestTls.generate(tmp, "localhost");
+    String keyBlock =
+        "-----BEGIN " + "EC PRIVATE KEY-----\nAAAA\n-----END " + "EC PRIVATE KEY-----\n";
+    Path withKey =
+        java.nio.file.Files.writeString(
+            tmp.resolve("with-key.pem"),
+            java.nio.file.Files.readString(tls.certificatePem()) + keyBlock);
+    assertUsageError(
+        serve("--fetch-ca-file", withKey.toString()),
+        "Invalid OFC_FETCH_CA_FILE: the file contains private key material");
+    // Exit code 2, like every other invalid setting
+    assertThat(
+            Ofc.commandLine(
+                    new java.io.PrintWriter(java.io.Writer.nullWriter()),
+                    new java.io.PrintWriter(java.io.Writer.nullWriter()))
+                .execute(
+                    "serve",
+                    "--port",
+                    "0",
+                    "--database-url",
+                    "jdbc:postgresql://127.0.0.1:1/ofc",
+                    "--blob-store",
+                    "file",
+                    "--blob-dir",
+                    tmp.resolve("blobs").toString(),
+                    "--fetch-ca-file",
+                    withKey.toString()))
+        .isEqualTo(Ofc.EXIT_USAGE);
+  }
+
+  @Test
+  void startsWithAValidCaFileAndServesTheReportEndpoint() throws Exception {
+    TestTls tls = TestTls.generate(tmp, "localhost");
+    try (ServeCommand.Running running =
+        serve("--fetch-ca-file", tls.certificatePem().toString()).start()) {
+      HttpResponse<String> response =
+          CLIENT.send(
+              HttpRequest.newBuilder(
+                      URI.create("http://127.0.0.1:" + running.app().port() + "/v1/reports"))
+                  .header("Content-Type", "application/vc+jwt")
+                  .POST(HttpRequest.BodyPublishers.ofString("x.y.z"))
+                  .build(),
+              HttpResponse.BodyHandlers.ofString());
+      assertThat(response.statusCode()).isEqualTo(503);
+      assertThat(response.body()).contains("GATEWAY_NOT_CONFIGURED");
+    }
+    assertThat(events()).contains("fetch.ca_file_loaded");
   }
 
   @Test
