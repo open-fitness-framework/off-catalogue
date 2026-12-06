@@ -39,8 +39,9 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 /**
  * Tests that control the containers of the test environment: memory under four parallel 256 MiB
- * downloads (AC-28) and the OFC without MinIO (AC-29). They run last, because AC-29 stops MinIO.
- * They are skipped only outside the pipeline's compose environment ({@code SERVICES} not set).
+ * downloads (PROJ-4 AC-28) and four parallel 64 MiB uploads (PROJ-16 AC-19), and the OFC without
+ * MinIO (PROJ-4 AC-29). They run last, because AC-29 stops MinIO. They are skipped only outside the
+ * pipeline's compose environment ({@code SERVICES} not set).
  */
 @Order(Integer.MAX_VALUE)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -115,6 +116,21 @@ class ContainersE2EIT {
     assertThat(state(ofc)).isEqualTo(before);
   }
 
+  @Test
+  @Order(2)
+  void fourParallel64MiBUploadsStayInsideTheMemoryLimit() throws Exception {
+    String ofc = Docker.container("ofc");
+    String before = state(ofc);
+    assertThat(before).startsWith("true false 0 ");
+
+    // PROJ-16 AC-19: four 64 MiB schema bundles with different bytes at the same time
+    UploadE2EIT.uploadFourParallelBundles(temp);
+
+    // Still the same, running container: not killed for lack of memory, not restarted
+    Thread.sleep(2_000);
+    assertThat(state(ofc)).isEqualTo(before);
+  }
+
   private static String download(String path) throws IOException, InterruptedException {
     HttpResponse<InputStream> response =
         Api.CLIENT.send(
@@ -137,7 +153,7 @@ class ContainersE2EIT {
   }
 
   @Test
-  @Order(2)
+  @Order(3)
   void servesWhatItCanWhileMinioIsStopped() throws Exception {
     String run = UUID.randomUUID().toString();
     String id = "https://example.org/e2e/" + run + "/minio-down";

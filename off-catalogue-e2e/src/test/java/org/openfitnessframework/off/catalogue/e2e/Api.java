@@ -67,6 +67,23 @@ final class Api {
     assertThat(errors).as("OpenAPI contract of %s %s", method, pathAndQuery).isEmpty();
   }
 
+  /** Sends a POST with the given body and checks the response against the OpenAPI document. */
+  static HttpResponse<byte[]> post(
+      String pathAndQuery, HttpRequest.BodyPublisher body, String... headers)
+      throws IOException, InterruptedException {
+    HttpRequest.Builder builder =
+        HttpRequest.newBuilder(URI.create(TestEnvironment.baseUrl() + pathAndQuery))
+            .timeout(Duration.ofMinutes(5))
+            .POST(body);
+    if (headers.length > 0) {
+      builder.headers(headers);
+    }
+    HttpResponse<byte[]> response =
+        CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+    validate("POST", pathAndQuery, response);
+    return response;
+  }
+
   static HttpResponse<byte[]> get(String pathAndQuery, String... headers)
       throws IOException, InterruptedException {
     return send("GET", pathAndQuery, headers);
