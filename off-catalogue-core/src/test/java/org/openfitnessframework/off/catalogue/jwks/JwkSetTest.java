@@ -36,6 +36,21 @@ class JwkSetTest {
   }
 
   @Test
+  void issuerModeRefusesTwoKeysWithTheSameKid() throws Exception {
+    byte[] doubled = TestJwks.set(ecJwk("k"), rsaJwk("k")).getBytes(StandardCharsets.UTF_8);
+    // The gateway JWKS keeps its lenient rule
+    assertThat(JwkSet.parse(doubled).keys()).hasSize(2);
+    assertThatThrownBy(() -> JwkSet.parse(doubled, true))
+        .isInstanceOf(InvalidJwksException.class)
+        .hasMessage("two keys with the same kid");
+    assertThat(
+            JwkSet.parse(
+                    TestJwks.set(ecJwk("a"), rsaJwk("b")).getBytes(StandardCharsets.UTF_8), true)
+                .keys())
+        .hasSize(2);
+  }
+
+  @Test
   void usesPublicP256AndRsaKeys() throws Exception {
     JwkSet set = parse(TestJwks.set(ecJwk("e1"), rsaJwk("r1")));
 

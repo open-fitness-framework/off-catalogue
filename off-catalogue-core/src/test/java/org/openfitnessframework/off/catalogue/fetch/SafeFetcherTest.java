@@ -195,6 +195,30 @@ class SafeFetcherTest {
   }
 
   @Test
+  void tellsTemporaryFromPermanentFailures() throws Exception {
+    URI uri = URI.create(url("gateway.test", "/"));
+    Map<Integer, Boolean> statuses =
+        Map.of(404, false, 410, false, 403, false, 500, true, 503, true, 429, true, 408, true);
+    for (Map.Entry<Integer, Boolean> c : statuses.entrySet()) {
+      server.then("HTTP/1.1 " + c.getKey() + " X\r\nContent-Length: 0\r\n\r\n");
+      assertThatThrownBy(() -> fetcher("gateway.test").fetch(uri, true))
+          .isInstanceOfSatisfying(
+              FetchException.class,
+              e -> assertThat(e.isTemporary()).as("status " + c.getKey()).isEqualTo(c.getValue()))
+          .hasMessage("status " + c.getKey());
+    }
+    server.then("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}");
+    SafeFetcher.Document document = fetcher("gateway.test").fetchDocument(uri, true);
+    assertThat(document.contentType()).isEqualTo("application/json");
+    assertThat(body(document.body())).isEqualTo("{}");
+    server.then("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{}");
+    assertThatThrownBy(() -> fetcher("gateway.test").fetch(uri, true))
+        .isInstanceOfSatisfying(FetchException.class, e -> assertThat(e.isTemporary()).isTrue());
+    assertThatThrownBy(() -> fetcher().fetch(URI.create("https://private.test/jwks"), false))
+        .isInstanceOfSatisfying(FetchException.class, e -> assertThat(e.isTemporary()).isFalse());
+  }
+
+  @Test
   void refusesBrokenOrUnexpectedResponses() {
     URI uri = URI.create(url("gateway.test", "/"));
     Map<String, String> cases =
