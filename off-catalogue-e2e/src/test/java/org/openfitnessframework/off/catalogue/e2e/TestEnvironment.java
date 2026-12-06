@@ -75,6 +75,24 @@ final class TestEnvironment {
     }
   }
 
+  /**
+   * The health token of the OFC under test: generated when the test environment starts ({@code
+   * test-health-token} step of {@code deploy/compose.test.yml}) and read from the shared test
+   * directory, or given as {@code OFC_E2E_HEALTH_TOKEN}.
+   */
+  static String healthToken() {
+    String given = System.getenv("OFC_E2E_HEALTH_TOKEN");
+    if (given != null && !given.isBlank()) {
+      return given.strip();
+    }
+    Path file = Path.of(env("OFC_E2E_TLS_DIR", "/tmp/ofc-test-tls"), "health-token");
+    try {
+      return java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8).strip();
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException("Cannot read the health token of the test environment", e);
+    }
+  }
+
   /** True when the pipeline's compose test environment runs (its containers can be controlled). */
   static boolean composeEnvironment() {
     return System.getenv("SERVICES") != null;

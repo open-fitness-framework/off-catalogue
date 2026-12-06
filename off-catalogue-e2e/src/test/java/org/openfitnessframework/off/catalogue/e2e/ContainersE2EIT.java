@@ -39,9 +39,10 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 /**
  * Tests that control the containers of the test environment: memory under four parallel 256 MiB
- * downloads (PROJ-4 AC-28) and four parallel 64 MiB uploads (PROJ-16 AC-19), and the OFC without
- * MinIO (PROJ-4 AC-29). They run last, because AC-29 stops MinIO. They are skipped only outside the
- * pipeline's compose environment ({@code SERVICES} not set).
+ * downloads (PROJ-4 AC-28) and four parallel 64 MiB uploads (PROJ-16 AC-19), the OFC without
+ * PostgreSQL (PROJ-3 AC-12) and without MinIO (PROJ-4 AC-29, PROJ-3 AC-12). They run last, because
+ * they stop PostgreSQL and MinIO. They are skipped only outside the pipeline's compose environment
+ * ({@code SERVICES} not set).
  */
 @Order(Integer.MAX_VALUE)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -154,6 +155,58 @@ class ContainersE2EIT {
 
   @Test
   @Order(3)
+  void readyzFailsWhilePostgresIsStoppedAndLivezStaysUp() throws Exception {
+    String db = Docker.container("db");
+    String ofc = Docker.container("ofc");
+    String before = state(ofc);
+    waitForReadyz(200);
+    Docker.run("stop", db);
+    try {
+      waitForReadyz(503);
+      HttpResponse<byte[]> readyz = Api.get("/readyz");
+      assertThat(new String(readyz.body(), StandardCharsets.UTF_8))
+          .isEqualTo("{\"status\":\"down\"}");
+      assertThat(Api.get("/livez").statusCode()).isEqualTo(200);
+
+      HttpResponse<byte[]> health = HealthE2EIT.health();
+      assertThat(health.statusCode()).isEqualTo(503);
+      String body = HealthE2EIT.body(health);
+      assertThat(body)
+          .startsWith("{\"status\":\"down\"")
+          .contains("\"db\":{\"status\":\"down\",\"critical\":true,\"error\":")
+          .contains("\"storage\":{\"status\":\"up\"")
+          .doesNotContain("test-only-db-password");
+    } finally {
+      Docker.run("start", db);
+    }
+    waitForReadyz(200);
+    // The same container, not restarted
+    assertThat(state(ofc)).isEqualTo(before);
+    String logs = Docker.run("logs", "--since", "5m", ofc);
+    assertThat(logs)
+        .contains("health.component_down")
+        .doesNotContain("test-only-db-password")
+        .doesNotContain(TestEnvironment.healthToken());
+  }
+
+  private static void waitForReadyz(int status) throws InterruptedException {
+    int last = -1;
+    for (int i = 0; i < 60; i++) {
+      try {
+        last = Api.get("/readyz").statusCode();
+        if (last == status) {
+          return;
+        }
+      } catch (IOException e) {
+        // not listening yet
+      }
+      Thread.sleep(1_000);
+    }
+    throw new AssertionError("/readyz did not answer " + status + " (last " + last + ")");
+  }
+
+  @Test
+  @Order(4)
   void servesWhatItCanWhileMinioIsStopped() throws Exception {
     String run = UUID.randomUUID().toString();
     String id = "https://example.org/e2e/" + run + "/minio-down";
@@ -173,6 +226,8 @@ class ContainersE2EIT {
     } finally {
       restartMinio(s3);
     }
+    // PROJ-3: ready again once MinIO and the bucket are back
+    waitForReadyz(200);
   }
 
   private static void checkWhileMinioIsStopped(
@@ -189,6 +244,17 @@ class ContainersE2EIT {
     Thread.sleep(5_000);
     assertThat(Docker.inspect(ofc, "{{.State.Running}}")).isEqualTo("true");
     assertThat(Api.get("/livez").statusCode()).isEqualTo(200);
+    // PROJ-3 AC-12: not ready without the blob store, without details
+    HttpResponse<byte[]> readyz = Api.get("/readyz");
+    assertThat(readyz.statusCode()).isEqualTo(503);
+    assertThat(new String(readyz.body(), StandardCharsets.UTF_8))
+        .isEqualTo("{\"status\":\"down\"}");
+    HttpResponse<byte[]> health = HealthE2EIT.health();
+    assertThat(health.statusCode()).isEqualTo(503);
+    assertThat(HealthE2EIT.body(health))
+        .contains("\"storage\":{\"status\":\"down\",\"critical\":true,\"error\":")
+        .contains("\"db\":{\"status\":\"up\"")
+        .doesNotContain("test-only-minio-password");
 
     for (Sha256 db : List.of(report, profile, definition)) {
       assertThat(Api.get("/artifacts/sha256/" + db.hex()).statusCode()).isEqualTo(200);
