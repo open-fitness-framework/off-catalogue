@@ -4,7 +4,11 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -49,6 +53,21 @@ public final class S3BlobStore implements BlobStore, AutoCloseable {
           "invalidtoken",
           "expiredtoken",
           "authorizationheadermalformed");
+
+  /**
+   * Key of the health probe: inside the store's key space (a policy that allows writes only there
+   * still passes) but a digest nobody can produce, so it never names a real object.
+   */
+  static final String PROBE_KEY = "sha256/" + "0".repeat(64);
+
+  private static final byte[] PROBE_BODY = "ofc health probe".getBytes(StandardCharsets.US_ASCII);
+
+  /** The MD5 of other bytes than the body: S3 refuses the upload with BadDigest. */
+  private static final String PROBE_WRONG_MD5 =
+      md5Base64("not the probe".getBytes(StandardCharsets.US_ASCII));
+
+  /** An ETag no object has: S3 refuses the upload because the condition fails. */
+  private static final String PROBE_ETAG = "\"ofc-health-probe-never-matches\"";
 
   private final S3Settings settings;
   private @Nullable S3Client client;
@@ -165,6 +184,51 @@ public final class S3BlobStore implements BlobStore, AutoCloseable {
     }
   }
 
+  /**
+   * Proves that the bucket is reachable and accepts writes from these credentials without storing
+   * anything: a PUT to a key nobody can produce, with a {@code Content-MD5} that does not match the
+   * body and an {@code If-Match} on an ETag that does not exist. S3 checks the credentials, the
+   * bucket and the write permission before it reads the body or evaluates the condition; so a
+   * refusal for the digest or the condition means "writable", and nothing is ever stored, also with
+   * object lock (which requires a {@code Content-MD5} on every upload).
+   */
+  @Override
+  public void checkAccess() {
+    PutObjectRequest request =
+        PutObjectRequest.builder()
+            .bucket(settings.bucket())
+            .key(PROBE_KEY)
+            .contentLength((long) PROBE_BODY.length)
+            .contentType("application/octet-stream")
+            .contentMD5(PROBE_WRONG_MD5)
+            .ifMatch(PROBE_ETAG)
+            .build();
+    try {
+      client().putObject(request, RequestBody.fromBytes(PROBE_BODY));
+    } catch (AwsServiceException e) {
+      if (refusedAfterAccessCheck(e)) {
+        return;
+      }
+      throw unavailable(e);
+    } catch (SdkException e) {
+      throw unavailable(e);
+    }
+    // Stored despite both conditions: the store does not check them
+    throw new BlobStoreUnavailableException(
+        "S3 stored the health probe: the store ignores Content-MD5 and If-Match", true, null);
+  }
+
+  /** The refusals S3 gives only after it has accepted the credentials and the write permission. */
+  static boolean refusedAfterAccessCheck(AwsServiceException e) {
+    String code = errorCode(e);
+    return switch (e.statusCode()) {
+      case 400 -> "baddigest".equals(code);
+      case 412 -> true;
+      case 404 -> "nosuchkey".equals(code);
+      default -> false;
+    };
+  }
+
   @Override
   public String kind() {
     return "s3";
@@ -176,6 +240,14 @@ public final class S3BlobStore implements BlobStore, AutoCloseable {
     if (existing != null) {
       existing.close();
       client = null;
+    }
+  }
+
+  private static String md5Base64(byte[] bytes) {
+    try {
+      return Base64.getEncoder().encodeToString(MessageDigest.getInstance("MD5").digest(bytes));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("MD5 is not available", e);
     }
   }
 

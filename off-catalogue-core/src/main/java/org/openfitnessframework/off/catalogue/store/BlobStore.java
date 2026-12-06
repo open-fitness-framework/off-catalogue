@@ -50,6 +50,15 @@ public interface BlobStore {
   boolean exists(Sha256 digest);
 
   /**
+   * Checks that the store is reachable and accepts reads and writes with the configured access,
+   * without leaving any object behind (also with S3 object lock). Used by the health check.
+   *
+   * @throws BlobStoreUnavailableException if the store cannot be used; the message names the cause
+   *     and never contains a credential
+   */
+  void checkAccess();
+
+  /**
    * The kind of store, logged as the storage location.
    *
    * @return {@code s3} or {@code file}

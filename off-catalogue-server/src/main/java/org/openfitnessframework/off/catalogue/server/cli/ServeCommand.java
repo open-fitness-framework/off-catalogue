@@ -4,12 +4,19 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.javalin.Javalin;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.db.Database;
-import org.openfitnessframework.off.catalogue.db.DatabaseReadiness;
 import org.openfitnessframework.off.catalogue.fetch.IssuerJwksFetcher;
+import org.openfitnessframework.off.catalogue.health.DatabaseHealth;
+import org.openfitnessframework.off.catalogue.health.GatewayJwksHealth;
+import org.openfitnessframework.off.catalogue.health.HealthCheck;
+import org.openfitnessframework.off.catalogue.health.HealthChecks;
+import org.openfitnessframework.off.catalogue.health.StorageHealth;
 import org.openfitnessframework.off.catalogue.ingest.IssuerKeys;
 import org.openfitnessframework.off.catalogue.ingest.ReportIngest;
 import org.openfitnessframework.off.catalogue.ingest.ReportRecords;
@@ -17,7 +24,10 @@ import org.openfitnessframework.off.catalogue.issuer.IssuerDirectory;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
 import org.openfitnessframework.off.catalogue.publication.DocumentPublication;
 import org.openfitnessframework.off.catalogue.server.ArtifactRoutes;
+import org.openfitnessframework.off.catalogue.server.BuildInfo;
 import org.openfitnessframework.off.catalogue.server.CatalogueServer;
+import org.openfitnessframework.off.catalogue.server.HealthRoutes;
+import org.openfitnessframework.off.catalogue.server.HealthToken;
 import org.openfitnessframework.off.catalogue.server.IssuerRoutes;
 import org.openfitnessframework.off.catalogue.server.OpenApiDocument;
 import org.openfitnessframework.off.catalogue.server.PublicUrls;
@@ -68,6 +78,18 @@ final class ServeCommand implements Callable<Integer> {
   @Nullable String publicBaseUrl;
 
   @Option(
+      names = "--health-token-file",
+      paramLabel = "<file>",
+      defaultValue = "${env:HEALTH_TOKEN_FILE}",
+      description =
+          "File with the token for /health; /health answers 401 without it"
+              + " (env HEALTH_TOKEN_FILE; HEALTH_TOKEN is refused).")
+  @Nullable Path healthTokenFile;
+
+  /** The process environment; replaced in tests. */
+  Map<String, String> environment = System.getenv();
+
+  @Option(
       names = "--port",
       paramLabel = "<port>",
       defaultValue = "${env:PORT:-8080}",
@@ -81,13 +103,18 @@ final class ServeCommand implements Callable<Integer> {
       description = "Interface to bind (env OFC_HOST, default 0.0.0.0).")
   String host = "0.0.0.0";
 
-  /** A started server with its pool, blob store and gateway; closing stops all of them. */
+  /** A started server with its pool, blob store, gateway and checks; closing stops all of them. */
   record Running(
-      Javalin app, HikariDataSource pool, BlobStore blobStore, GatewayOptions.Gateway gateway)
+      Javalin app,
+      HikariDataSource pool,
+      BlobStore blobStore,
+      GatewayOptions.Gateway gateway,
+      HealthChecks health)
       implements AutoCloseable {
     @Override
     public void close() {
       app.stop();
+      health.close();
       JwksCache cache = gateway.cache();
       if (cache != null) {
         cache.close();
@@ -120,7 +147,12 @@ final class ServeCommand implements Callable<Integer> {
     GatewayOptions.Gateway gatewaySetup = gateway.create(spec, Clock.systemUTC());
     BlobStore blobs = blobStore.create(spec);
     HikariDataSource pool = Database.pool(databaseSettings);
-    DatabaseReadiness readiness = new DatabaseReadiness(pool, Database.CONNECTION_TIMEOUT);
+    HealthChecks health = new HealthChecks(healthChecks(pool, blobs, gatewaySetup));
+    HealthRoutes healthRoutes =
+        new HealthRoutes(
+            health,
+            HealthToken.load(healthTokenFile, environment.get("HEALTH_TOKEN")),
+            BuildInfo.fromEnvironment(environment));
     ArtifactStore store =
         new ArtifactStore(
             pool, blobs, Clock.systemUTC(), Path.of(System.getProperty("java.io.tmpdir")));
@@ -146,7 +178,7 @@ final class ServeCommand implements Callable<Integer> {
         CatalogueServer.create(
             host,
             port,
-            readiness::isReady,
+            healthRoutes,
             OpenApiDocument.load(),
             routes -> {
               artifacts.register(routes);
@@ -156,7 +188,7 @@ final class ServeCommand implements Callable<Integer> {
               issuers.register(routes);
               publications.register(routes);
             });
-    Running running = new Running(app, pool, blobs, gatewaySetup);
+    Running running = new Running(app, pool, blobs, gatewaySetup, health);
     try {
       app.start();
     } catch (RuntimeException e) {
@@ -170,6 +202,19 @@ final class ServeCommand implements Callable<Integer> {
     }
     LOG.info("server.started port={} blobStore={}", app.port(), blobs.kind());
     return running;
+  }
+
+  /** The configured components: {@code gateway-jwks} only with a gateway. */
+  private static List<HealthCheck> healthChecks(
+      HikariDataSource pool, BlobStore blobs, GatewayOptions.Gateway gateway) {
+    List<HealthCheck> checks = new ArrayList<>();
+    checks.add(new DatabaseHealth(pool));
+    checks.add(new StorageHealth(blobs));
+    JwksCache cache = gateway.cache();
+    if (cache != null) {
+      checks.add(new GatewayJwksHealth(cache));
+    }
+    return checks;
   }
 
   @Override

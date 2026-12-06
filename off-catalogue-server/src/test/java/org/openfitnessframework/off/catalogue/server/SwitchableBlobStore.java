@@ -62,6 +62,12 @@ final class SwitchableBlobStore implements BlobStore {
   }
 
   @Override
+  public void checkAccess() {
+    check();
+    delegate.checkAccess();
+  }
+
+  @Override
   public String kind() {
     return delegate.kind();
   }

@@ -131,7 +131,7 @@ class PublisherRoutesTest {
   private static Javalin serve(Authenticator authenticator) {
     PublisherRoutes routes = new PublisherRoutes(authenticator);
     return CatalogueServer.create(
-            "127.0.0.1", 0, () -> true, OpenApiDocument.load(), routes::register)
+            "127.0.0.1", 0, TestHealth.alwaysReady(), OpenApiDocument.load(), routes::register)
         .start();
   }
 

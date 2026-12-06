@@ -105,4 +105,56 @@ class FileBlobStoreTest extends BlobStoreContract {
     assertThatThrownBy(() -> store.open(digest).read())
         .isInstanceOfAny(BlobStoreUnavailableException.class, IOException.class);
   }
+
+  @Test
+  void accessCheckLeavesNoProbeFile() throws IOException {
+    store.checkAccess();
+
+    try (Stream<Path> staged = Files.list(root.resolve("tmp"));
+        Stream<Path> objects = Files.list(root.resolve("sha256"))) {
+      assertThat(staged).isEmpty();
+      assertThat(objects).isEmpty();
+    }
+  }
+
+  @Test
+  void accessCheckFailsWithoutTheDirectory() throws IOException {
+    Files.delete(root.resolve("tmp"));
+
+    assertThatThrownBy(store::checkAccess)
+        .isInstanceOf(BlobStoreUnavailableException.class)
+        .hasMessage("File blob store directory missing");
+  }
+
+  @Test
+  void accessCheckFailsWhenTheDirectoryIsNotWritable() throws IOException {
+    Path staging = root.resolve("tmp");
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        staging.toFile().setWritable(false, false), "cannot make the directory read-only");
+    try {
+      org.junit.jupiter.api.Assumptions.assumeFalse(
+          Files.isWritable(staging), "running with permissions that ignore the mode");
+      assertThatThrownBy(store::checkAccess)
+          .isInstanceOf(BlobStoreUnavailableException.class)
+          .hasMessage("File blob store directory not writable");
+    } finally {
+      staging.toFile().setWritable(true, false);
+    }
+  }
+
+  @Test
+  void accessCheckFailsWhenTheObjectDirectoryIsNotReadable() throws IOException {
+    Path objects = root.resolve("sha256");
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        objects.toFile().setReadable(false, false), "cannot make the directory unreadable");
+    try {
+      org.junit.jupiter.api.Assumptions.assumeFalse(
+          Files.isReadable(objects), "running with permissions that ignore the mode");
+      assertThatThrownBy(store::checkAccess)
+          .isInstanceOf(BlobStoreUnavailableException.class)
+          .hasMessage("File blob store directory not readable");
+    } finally {
+      objects.toFile().setReadable(true, false);
+    }
+  }
 }

@@ -63,6 +63,14 @@ class GatewayServeTest {
                 "--blob-dir",
                 tmp.resolve("blobs").toString()));
     all.addAll(List.of(args));
+    Path tokenFile = tmp.resolve("health-token");
+    try {
+      java.nio.file.Files.writeString(tokenFile, healthToken);
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+    all.add("--health-token-file");
+    all.add(tokenFile.toString());
     ServeCommand serve = new ServeCommand();
     new CommandLine(serve).parseArgs(all.toArray(String[]::new));
     return serve;
@@ -222,6 +230,10 @@ class GatewayServeTest {
         assertThat(response.body())
             .isEqualTo("{\"sub\":\"sub-1\",\"publisher\":true,\"label\":\"Org\"}");
         assertThat(gateway.jwksRequests()).isGreaterThanOrEqualTo(1);
+        // AC-8: a fresh copy in the cache, so gateway-jwks is up (db is down: no database here)
+        String health = health(running.app().port());
+        assertThat(health)
+            .contains("\"gateway-jwks\":{\"status\":\"up\",\"critical\":false,\"latencyMs\":");
       }
       assertThat(events())
           .containsExactly(
@@ -248,7 +260,27 @@ class GatewayServeTest {
                   .build(),
               HttpResponse.BodyHandlers.ofString());
       assertThat(response.statusCode()).isIn(401, 503);
+      // AC-8: no copy, never critical
+      assertThat(health(port))
+          .contains(
+              "\"gateway-jwks\":{\"status\":\"down\",\"critical\":false,"
+                  + "\"error\":\"no gateway JWKS copy younger than the max age\"}");
     }
+  }
+
+  /** Generated per test run, never a fixed value. */
+  private final String healthToken = java.util.UUID.randomUUID().toString();
+
+  private String health(int port) throws Exception {
+    HttpResponse<String> response =
+        CLIENT.send(
+            HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/health"))
+                .header("Authorization", "Bearer " + healthToken)
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    // db is down in these tests: no database
+    assertThat(response.statusCode()).isEqualTo(503);
+    return response.body();
   }
 
   @Test

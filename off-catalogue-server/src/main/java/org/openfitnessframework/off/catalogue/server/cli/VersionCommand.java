@@ -3,6 +3,7 @@ package org.openfitnessframework.off.catalogue.server.cli;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import org.openfitnessframework.off.catalogue.CatalogueInfo;
+import org.openfitnessframework.off.catalogue.server.BuildInfo;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Spec;
@@ -35,15 +36,11 @@ final class VersionCommand implements Callable<Integer> {
 
   /** Builds the version line from the image's build arguments, falling back to the JAR. */
   static String describe(Map<String, String> environment) {
-    String version = environment.get("OFC_VERSION");
-    if (version == null || version.isBlank()) {
-      String fromJar = VersionCommand.class.getPackage().getImplementationVersion();
-      version = fromJar == null ? "dev" : fromJar;
-    }
-    String commit = environment.getOrDefault("OFC_GIT_COMMIT", "");
+    BuildInfo build = BuildInfo.fromEnvironment(environment);
+    String commit = build.commit();
     return "ofc "
-        + version
-        + (commit.isBlank() ? "" : " (commit " + commit + ")")
+        + build.version()
+        + (commit.equals(BuildInfo.UNKNOWN_COMMIT) ? "" : " (commit " + commit + ")")
         + ", OFF specification "
         + CatalogueInfo.SPEC_VERSION;
   }
