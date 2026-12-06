@@ -50,6 +50,7 @@ class OpenApiDocumentTest {
             "/v1/artifacts/sha256/{hex}",
             "/v1/reports",
             "/v1/artifacts",
+            "/v1/issuers",
             "/v1/publisher");
   }
 

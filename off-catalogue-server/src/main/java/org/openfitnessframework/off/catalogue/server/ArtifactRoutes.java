@@ -344,7 +344,7 @@ public final class ArtifactRoutes {
     return id;
   }
 
-  private static int limit(QueryParameters query) {
+  static int limit(QueryParameters query) {
     String limit = single(query, "limit", ProblemCode.INVALID_LIMIT);
     if (limit == null) {
       return DEFAULT_LIMIT;

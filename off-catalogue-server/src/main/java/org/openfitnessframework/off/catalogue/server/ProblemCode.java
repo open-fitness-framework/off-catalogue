@@ -16,6 +16,15 @@ public enum ProblemCode {
   INVALID_ARTIFACT_TYPE(400),
   /** An {@code id} given for evidence, which is held by digest only. */
   ID_NOT_ALLOWED(400),
+  /**
+   * An {@code issuer} filter that is empty, repeated, longer than 2048 characters or not an
+   * absolute URI.
+   */
+  INVALID_ISSUER(400),
+  /** A {@code prefix} filter that is empty, repeated or longer than 2048 characters. */
+  INVALID_PREFIX(400),
+  /** {@code issuer} and {@code prefix} given together. */
+  CONFLICTING_FILTERS(400),
   /** A {@code Content-Digest} header that is not a valid RFC 9530 dictionary. */
   INVALID_CONTENT_DIGEST(400),
   /** The upload broke off: client gone, body shorter than announced, or stalled. */
