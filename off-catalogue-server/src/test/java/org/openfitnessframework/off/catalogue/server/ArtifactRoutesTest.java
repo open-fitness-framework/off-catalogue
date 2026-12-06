@@ -41,6 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseSettings;
 import org.openfitnessframework.off.catalogue.db.Migrations;
+import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.server.contract.OpenApiContract;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
 import org.openfitnessframework.off.catalogue.store.FileBlobStore;
@@ -51,6 +52,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ArtifactRoutesTest {
+
+  private static final Publisher PUBLISHER = new Publisher("test-publisher", null);
 
   private static final String IMMUTABLE = "public, max-age=31536000, immutable";
   private static final HttpClient CLIENT =
@@ -127,7 +130,8 @@ class ArtifactRoutesTest {
   private Sha256 seed(String type, @Nullable String id, byte[] bytes, String mediaType)
       throws IOException {
     return store
-        .store(new StoreRequest(type, mediaType, id, null), new ByteArrayInputStream(bytes))
+        .store(
+            PUBLISHER, new StoreRequest(type, mediaType, id, null), new ByteArrayInputStream(bytes))
         .digest();
   }
 
@@ -548,6 +552,49 @@ class ArtifactRoutesTest {
   }
 
   @Test
+  void showsThePublisherLabelButNeverTheSub() throws Exception {
+    Publisher alice = new Publisher("alice-private-sub", "Alice Labs");
+    Publisher bob = new Publisher("bob-private-sub", null);
+    byte[] bytes = "{\"labelled\":1}".getBytes(StandardCharsets.UTF_8);
+    Sha256 digest =
+        store
+            .store(
+                alice,
+                new StoreRequest("profile", "application/json", "urn:label:a", null),
+                new ByteArrayInputStream(bytes))
+            .digest();
+    store.store(
+        bob,
+        new StoreRequest("profile", "application/json", "urn:label:b", null),
+        new ByteArrayInputStream(bytes));
+    Sha256 unlabelled =
+        store
+            .store(
+                bob,
+                new StoreRequest("profile", "application/json", "urn:label:b", null),
+                new ByteArrayInputStream("{\"plain\":1}".getBytes(StandardCharsets.UTF_8)))
+            .digest();
+
+    HttpResponse<byte[]> metadata = send("GET", "/v1/artifacts/sha256/" + hex(digest));
+    assertThat(json(metadata).path("publisherLabel").asString()).isEqualTo("Alice Labs");
+    assertThat(json(send("GET", "/v1/artifacts/sha256/" + hex(unlabelled))).has("publisherLabel"))
+        .isFalse();
+
+    JsonNode a = json(send("GET", "/v1/artifacts?id=urn:label:a"));
+    assertThat(a.path("items").get(0).path("publisherLabel").asString()).isEqualTo("Alice Labs");
+    HttpResponse<byte[]> b = send("GET", "/v1/artifacts?id=urn:label:b");
+    // The pair label: Bob added the pair without a label, although Alice stored the digest
+    assertThat(json(b).path("items").valueStream().map(item -> item.has("publisherLabel")).toList())
+        .containsExactly(false, false);
+
+    for (HttpResponse<byte[]> response : List.of(metadata, b)) {
+      assertThat(new String(response.body(), StandardCharsets.UTF_8))
+          .doesNotContain("private-sub")
+          .doesNotContain("\"sub\"");
+    }
+  }
+
+  @Test
   void answers404And400ForMetadata() throws Exception {
     assertProblem(send("GET", "/v1/artifacts/sha256/" + "b".repeat(64)), 404, "ARTIFACT_NOT_FOUND");
     assertProblem(send("GET", "/v1/artifacts/sha256/" + "B".repeat(64)), 400, "INVALID_DIGEST");
@@ -569,6 +616,7 @@ class ArtifactRoutesTest {
       expected.add(
           timed
               .store(
+                  PUBLISHER,
                   new StoreRequest("profile", "application/json", id, null),
                   new ByteArrayInputStream(("v" + i).getBytes(StandardCharsets.UTF_8)))
               .digest()

@@ -22,6 +22,10 @@ tags:
       Pinned retrieval: the exact bytes of an artifact by digest, resolution of an `ArtifactRef`
       (id + digest), the metadata of a digest and the versions held for an id. Bytes are served
       exactly as stored; the catalogue makes no claims about their validity, trust or fitness.
+  - name: publishers
+    description: |
+      Publishers check their gateway token before they publish. This is the one `GET` endpoint
+      that needs the gateway token; every other `GET` is public.
 paths:
   /livez:
     get:
@@ -257,7 +261,53 @@ paths:
                         enum: [MISSING_PARAMETER, INVALID_ARTIFACT_ID, INVALID_LIMIT, INVALID_CURSOR]
         "500":
           $ref: "#/components/responses/InternalError"
+  /v1/publisher:
+    get:
+      operationId: getPublisher
+      tags: [publishers]
+      summary: Check the caller's gateway token
+      description: |
+        Checks the gateway token like every authenticated endpoint and names the caller: its
+        `sub`, whether the token carries the publisher role (a valid token without it still gets
+        `200`) and its public label, if the gateway sends one. The answer is never cached.
+
+        A token is accepted only if it is a compact JWS with `alg` `ES256` or `RS256` and a `kid`
+        of the gateway's JWKS, without `crit`, `jku`, `jwk`, `x5u` or `x5c`, its signature
+        verifies, `iss` and `aud` match the configuration, `exp` is present and not past and
+        `nbf` (if present) not in the future (60 s tolerance), and `sub` is a non-empty string of
+        at most 255 characters. Every refusal is the same `401`, whatever check failed.
+      security:
+        - gatewayToken: []
+      responses:
+        "200":
+          description: The token is valid.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/PrivateNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublisherCheck"
+              example:
+                sub: 0b7e5c4e-6f1a-4d1e-9a51-3f0f5c2d8a11
+                publisher: true
+                label: Example Fitness Lab
+        "401":
+          $ref: "#/components/responses/AuthenticationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/GatewayUnavailable"
 components:
+  securitySchemes:
+    gatewayToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A JWT signed by the gateway of the combined deployment (`ES256` or `RS256`), sent as
+        `Authorization: Bearer <token>`; never in the query string or a cookie. The publisher
+        role is one configurable claim (default `roles` containing `ofc:publish`).
   parameters:
     PathDigest:
       name: hex
@@ -390,6 +440,51 @@ components:
                     const: 500
                   code:
                     const: INTERNAL_ERROR
+    AuthenticationFailed:
+      description: |
+        The token is missing, malformed or refused. The code never says which check failed.
+      headers:
+        WWW-Authenticate:
+          description: The authentication scheme.
+          required: true
+          schema:
+            type: string
+            const: Bearer
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 401
+                  code:
+                    const: AUTHENTICATION_FAILED
+    GatewayUnavailable:
+      description: |
+        `GATEWAY_NOT_CONFIGURED`: this catalogue has no gateway, so authenticated endpoints
+        (writes) are switched off; reads work. `GATEWAY_JWKS_UNAVAILABLE`: there is no copy of
+        the gateway's keys younger than its max age; retry after `Retry-After` seconds.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying; only with `GATEWAY_JWKS_UNAVAILABLE`.
+          schema:
+            type: integer
+            minimum: 1
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 503
+                  code:
+                    enum: [GATEWAY_NOT_CONFIGURED, GATEWAY_JWKS_UNAVAILABLE]
     BlobStoreUnavailable:
       description: |
         The bytes are in the blob store, which is unreachable, does not answer in time or
@@ -422,6 +517,12 @@ components:
         const: no-store
     ProblemNoStore:
       description: Problem responses are not cached.
+      required: true
+      schema:
+        type: string
+        const: no-store
+    PrivateNoStore:
+      description: Answers about the caller are never cached.
       required: true
       schema:
         type: string
@@ -517,6 +618,36 @@ components:
           type: string
           description: The byte URL.
           pattern: "/artifacts/sha256/[0-9a-f]{64}$"
+        publisherLabel:
+          $ref: "#/components/schemas/PublisherLabel"
+    PublisherLabel:
+      type: string
+      description: |
+        The public label of the gateway account that first stored this digest (metadata) or
+        added this id + digest pair (versions), as recorded at that time. Absent when no label
+        was recorded. A label tells publishers apart; it is never a statement about validity,
+        trust or fitness.
+      minLength: 1
+      maxLength: 128
+    PublisherCheck:
+      type: object
+      description: The caller of `GET /v1/publisher`.
+      required: [sub, publisher]
+      additionalProperties: false
+      properties:
+        sub:
+          type: string
+          description: The `sub` of the caller's own token. Never shown by any other endpoint.
+          minLength: 1
+          maxLength: 255
+        publisher:
+          type: boolean
+          description: True when the role claim names the publisher role.
+        label:
+          type: string
+          description: The caller's public label from the configured label claim; absent without one.
+          minLength: 1
+          maxLength: 128
     ArtifactRefItem:
       type: object
       description: An `ArtifactRef` (id + digest) with the metadata of the artifact.
@@ -540,6 +671,8 @@ components:
         href:
           type: string
           pattern: "/artifacts/sha256/[0-9a-f]{64}$"
+        publisherLabel:
+          $ref: "#/components/schemas/PublisherLabel"
     ArtifactRefPage:
       type: object
       required: [items]
@@ -573,8 +706,11 @@ components:
             - MISSING_PARAMETER
             - INVALID_LIMIT
             - INVALID_CURSOR
+            - AUTHENTICATION_FAILED
             - ARTIFACT_NOT_FOUND
             - BLOB_STORE_UNAVAILABLE
+            - GATEWAY_NOT_CONFIGURED
+            - GATEWAY_JWKS_UNAVAILABLE
             - ARTIFACT_BYTES_MISSING
             - INTERNAL_ERROR
         detail:

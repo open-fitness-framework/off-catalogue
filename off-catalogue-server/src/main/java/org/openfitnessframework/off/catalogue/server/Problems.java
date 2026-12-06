@@ -35,8 +35,11 @@ public final class Problems {
     body.put("detail", detail);
     ctx.status(code.status());
     ctx.header("Cache-Control", "no-store");
-    if (code.status() == 503) {
+    if (code.retryable()) {
       ctx.header("Retry-After", String.valueOf(RETRY_AFTER_SECONDS));
+    }
+    if (code.status() == 401) {
+      ctx.header("WWW-Authenticate", "Bearer");
     }
     ctx.contentType(MEDIA_TYPE);
     if ("HEAD".equals(ctx.method().name())) {

@@ -9,10 +9,12 @@ import java.util.concurrent.CountDownLatch;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseReadiness;
+import org.openfitnessframework.off.catalogue.jwks.JwksCache;
 import org.openfitnessframework.off.catalogue.server.ArtifactRoutes;
 import org.openfitnessframework.off.catalogue.server.CatalogueServer;
 import org.openfitnessframework.off.catalogue.server.OpenApiDocument;
 import org.openfitnessframework.off.catalogue.server.PublicUrls;
+import org.openfitnessframework.off.catalogue.server.PublisherRoutes;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
 import org.openfitnessframework.off.catalogue.store.BlobStore;
 import org.slf4j.Logger;
@@ -41,6 +43,8 @@ final class ServeCommand implements Callable<Integer> {
 
   @Mixin BlobStoreOptions blobStore = new BlobStoreOptions();
 
+  @Mixin GatewayOptions gateway = new GatewayOptions();
+
   @Option(
       names = "--public-base-url",
       paramLabel = "<url>",
@@ -64,11 +68,17 @@ final class ServeCommand implements Callable<Integer> {
       description = "Interface to bind (env OFC_HOST, default 0.0.0.0).")
   String host = "0.0.0.0";
 
-  /** A started server with its pool and blob store; closing stops all of them. */
-  record Running(Javalin app, HikariDataSource pool, BlobStore blobStore) implements AutoCloseable {
+  /** A started server with its pool, blob store and gateway; closing stops all of them. */
+  record Running(
+      Javalin app, HikariDataSource pool, BlobStore blobStore, GatewayOptions.Gateway gateway)
+      implements AutoCloseable {
     @Override
     public void close() {
       app.stop();
+      JwksCache cache = gateway.cache();
+      if (cache != null) {
+        cache.close();
+      }
       pool.close();
       if (blobStore instanceof AutoCloseable closeable) {
         try {
@@ -93,6 +103,7 @@ final class ServeCommand implements Callable<Integer> {
       throw new picocli.CommandLine.ParameterException(spec.commandLine(), e.getMessage());
     }
     var databaseSettings = database.settings(spec);
+    GatewayOptions.Gateway gatewaySetup = gateway.create(spec, Clock.systemUTC());
     BlobStore blobs = blobStore.create(spec);
     HikariDataSource pool = Database.pool(databaseSettings);
     DatabaseReadiness readiness = new DatabaseReadiness(pool, Database.CONNECTION_TIMEOUT);
@@ -100,15 +111,28 @@ final class ServeCommand implements Callable<Integer> {
         new ArtifactStore(
             pool, blobs, Clock.systemUTC(), Path.of(System.getProperty("java.io.tmpdir")));
     ArtifactRoutes artifacts = new ArtifactRoutes(store, urls);
+    PublisherRoutes publisher = new PublisherRoutes(gatewaySetup.authenticator());
     Javalin app =
         CatalogueServer.create(
-            host, port, readiness::isReady, OpenApiDocument.load(), artifacts::register);
-    Running running = new Running(app, pool, blobs);
+            host,
+            port,
+            readiness::isReady,
+            OpenApiDocument.load(),
+            routes -> {
+              artifacts.register(routes);
+              publisher.register(routes);
+            });
+    Running running = new Running(app, pool, blobs, gatewaySetup);
     try {
       app.start();
     } catch (RuntimeException e) {
       running.close();
       throw e;
+    }
+    JwksCache cache = gatewaySetup.cache();
+    if (cache != null) {
+      // In the background: the start never waits for the gateway
+      cache.start();
     }
     LOG.info("server.started port={} blobStore={}", app.port(), blobs.kind());
     return running;

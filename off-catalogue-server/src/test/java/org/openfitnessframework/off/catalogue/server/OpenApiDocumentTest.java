@@ -48,7 +48,8 @@ class OpenApiDocumentTest {
             "/artifacts/sha256/{hex}",
             "/v1/artifacts/resolve",
             "/v1/artifacts/sha256/{hex}",
-            "/v1/artifacts");
+            "/v1/artifacts",
+            "/v1/publisher");
   }
 
   @Test
@@ -58,6 +59,16 @@ class OpenApiDocumentTest {
     assertThat(codes.valueStream().map(JsonNode::asString).toList())
         .containsExactlyInAnyOrder(
             java.util.Arrays.stream(ProblemCode.values()).map(Enum::name).toArray(String[]::new));
+  }
+
+  @Test
+  void describesTheBearerSchemeOnlyOnThePublisherEndpoint() {
+    JsonNode tree = JsonMapper.builder().build().readTree(OpenApiDocument.load().json());
+    assertThat(tree.at("/components/securitySchemes/gatewayToken/scheme").asString())
+        .isEqualTo("bearer");
+    assertThat(tree.has("security")).isFalse();
+    assertThat(tree.at("/paths/~1v1~1publisher/get/security/0").has("gatewayToken")).isTrue();
+    assertThat(tree.at("/paths/~1v1~1artifacts/get").has("security")).isFalse();
   }
 
   @Test

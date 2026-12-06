@@ -5,6 +5,10 @@
       <pattern>%d{HH:mm:ss.SSS} %-5level %logger{20} %msg%n</pattern>
     </encoder>
   </appender>
+  <!-- PROJ-5 tests assert the INFO events of the gateway check and the operator commands -->
+  <logger name="org.openfitnessframework.off.catalogue.server.gateway" level="INFO"/>
+  <logger name="org.openfitnessframework.off.catalogue.ownership" level="INFO"/>
+  <logger name="org.openfitnessframework.off.catalogue.server.cli" level="INFO"/>
   <root level="WARN">
     <appender-ref ref="STDOUT"/>
   </root>
