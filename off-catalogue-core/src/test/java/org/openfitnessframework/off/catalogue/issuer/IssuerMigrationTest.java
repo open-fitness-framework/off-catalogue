@@ -94,7 +94,8 @@ class IssuerMigrationTest {
       for (String table : REPORT_TABLES) {
         copy(live, earlier, table);
       }
-      assertThat(Migrations.migrate(earlier)).isEqualTo(1);
+      // V5 (this directory) and V6 (PROJ-6, published versions)
+      assertThat(Migrations.migrate(earlier)).isEqualTo(2);
 
       IssuerPage expected = new IssuerDirectory(live).page(IssuerFilter.all(), null, 1000);
       IssuerPage migrated = new IssuerDirectory(earlier).page(IssuerFilter.all(), null, 1000);
