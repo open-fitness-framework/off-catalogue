@@ -723,7 +723,7 @@ class UploadRoutesTest {
             .header("Content-Type", "text/plain")
             .POST(
                 HttpRequest.BodyPublishers.ofInputStream(
-                    () -> new java.io.ByteArrayInputStream(new byte[(int) CONFIG_LIMIT + 10])))
+                    () -> new java.io.ByteArrayInputStream(new byte[8 << 20])))
             .build();
     HttpResponse<byte[]> response =
         validated("POST", query("configuration", ID), CLIENT.send(request, ofBytes()));
