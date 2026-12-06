@@ -86,7 +86,7 @@ class IssuerRoutesTest {
     IssuerRoutes issuers = new IssuerRoutes(new IssuerDirectory(pool), urls);
     app =
         CatalogueServer.create(
-                "127.0.0.1", 0, () -> true, OpenApiDocument.load(), issuers::register)
+                "127.0.0.1", 0, TestHealth.alwaysReady(), OpenApiDocument.load(), issuers::register)
             .start();
   }
 
