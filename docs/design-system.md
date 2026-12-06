@@ -36,7 +36,7 @@
 - **Search responses:** each item carries `ArtifactRef`s and the indexed fields (snapshot binding, issuer, definitions with parameters, times), never an outcome summary or a verdict.
 - **Formats:** times in RFC 3339 UTC; ids and digests exactly in the specification's format.
 - **Limits:** sizes and media types are part of the OpenAPI document and answered with `413`, `415` or `422` and a problem code.
-- **Access:** all `GET` endpoints are public; writes need the gateway JWT; `/health` needs the health token; `/metrics` is on the management port only.
+- **Access:** all `GET` endpoints are public except `GET /v1/publisher`, which needs the gateway JWT (PROJ-5); writes need the gateway JWT; `/health` needs the health token; `/metrics` is on the management port only.
 
 ## Logs
 
