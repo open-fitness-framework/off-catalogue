@@ -166,7 +166,9 @@ final class Summary {
           .append(" plans of ")
           .append(plans.statements())
           .append(" distinct statements logged during AC-8 to AC-15. ");
-      if (plans.violations().isEmpty()) {
+      if (plans.plans() == 0) {
+        md.append("❌ No plan was logged, so nothing was checked.\n\n");
+      } else if (plans.violations().isEmpty()) {
         md.append("✅ None reads a catalogue table with a sequential scan.\n\n");
       } else {
         md.append("❌ ")
