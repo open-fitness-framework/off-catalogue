@@ -148,7 +148,8 @@ class HostsTest {
       assertThat(jwks.statusCode()).isEqualTo(200);
       Map<String, Object> key =
           Json.object(Json.array(Json.object(Json.parse(jwks.body()), "jwks"), "keys").get(0), "k");
-      assertThat(key).doesNotContainKey("d").containsEntry("kid", Gateway.KID);
+      assertThat(key).doesNotContainKey("d").containsEntry("kid", gateway.kid());
+      assertThat(gateway.kid()).startsWith(Gateway.KID_PREFIX);
       ECPublicKey published =
           Es256.publicKey(
               Es256.unsigned(Json.string(key, "x")), Es256.unsigned(Json.string(key, "y")));

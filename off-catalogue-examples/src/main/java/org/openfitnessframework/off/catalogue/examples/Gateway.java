@@ -24,8 +24,11 @@ import java.util.Map;
  */
 public final class Gateway implements AutoCloseable {
 
-  /** The key id of the gateway key. */
-  public static final String KID = "examples-gateway-es256";
+  /**
+   * Prefix of the key id. Each start gets a new key id, so that an OFC that cached the key of an
+   * earlier start fetches the new one at once (it refetches for an unknown {@code kid}).
+   */
+  public static final String KID_PREFIX = "examples-gateway-es256-";
 
   /** Lifetime of a token in seconds. */
   public static final long LIFETIME_SECONDS = 300;
@@ -37,6 +40,7 @@ public final class Gateway implements AutoCloseable {
   private final Settings settings;
   private final Clock clock;
   private final KeyPair key;
+  private final String kid;
   private final HttpServer server;
 
   private Gateway(Settings settings, Clock clock, InetSocketAddress address)
@@ -46,6 +50,7 @@ public final class Gateway implements AutoCloseable {
     KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
     generator.initialize(new ECGenParameterSpec("secp256r1"));
     this.key = generator.generateKeyPair();
+    this.kid = KID_PREFIX + java.util.UUID.randomUUID();
     this.server = HttpServer.create(address, 0);
     server.createContext("/jwks.json", this::jwks);
     server.createContext("/token", this::token);
@@ -64,6 +69,11 @@ public final class Gateway implements AutoCloseable {
     return server.getAddress().getPort();
   }
 
+  /** The key id of this start's key. */
+  public String kid() {
+    return kid;
+  }
+
   /** The public key. */
   public ECPublicKey publicKey() {
     return (ECPublicKey) key.getPublic();
@@ -77,7 +87,7 @@ public final class Gateway implements AutoCloseable {
     jwk.put("crv", "P-256");
     jwk.put("use", "sig");
     jwk.put("alg", "ES256");
-    jwk.put("kid", KID);
+    jwk.put("kid", kid);
     jwk.put("x", Es256.b64(Es256.bytes(pub.getW().getAffineX())));
     jwk.put("y", Es256.b64(Es256.bytes(pub.getW().getAffineY())));
     return Json.write(Map.of("keys", List.of(jwk)));
@@ -88,7 +98,7 @@ public final class Gateway implements AutoCloseable {
     long now = clock.instant().getEpochSecond();
     Map<String, Object> header = new LinkedHashMap<>();
     header.put("alg", "ES256");
-    header.put("kid", KID);
+    header.put("kid", kid);
     header.put("typ", "JWT");
     Map<String, Object> claims = new LinkedHashMap<>();
     claims.put("iss", settings.issuer());
