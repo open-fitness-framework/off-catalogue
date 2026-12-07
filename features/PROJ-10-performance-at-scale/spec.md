@@ -10,6 +10,7 @@
 - PROJ-7 (report ingest: the ingest budget, the stored rows of reports, equivocation)
 - PROJ-8 (search: the binding and requirements searches)
 - PROJ-9 (issuer directory: reported, not budgeted)
+- PROJ-12 (withdrawal and legal deletion: withdrawn rows and tombstones in the data set, the `withdrawn` search parameter, `410` for deleted digests)
 - PROJ-14 (release workflow: runs this job before publishing)
 
 ## User Stories
@@ -35,11 +36,11 @@
 - [ ] AC-3: Given a machine with Docker (Docker Desktop on Windows and macOS included) and the minimum resources documented in `docs/operations.md`, when the documented command is run in a working copy, then it builds the image from the working copy, runs the same data set, plan gate, measurements and memory checks as AC-1 (AC-4 to AC-17) with the same rules, and writes the summary and the results of AC-19 to files. The summary is marked as a local run, with the machine's CPU count and memory, and says that its latencies are not the budget check of the PRD, which only a run on a GitHub-hosted runner makes.
 
 **Data set**
-- [ ] AC-4: Given a run, then the data set is generated at run time from a fixed seed (the same seed gives the same data): 1,000,000 reports with 10 statements each, including an equivocating variant for 1 % of the report ids; 1,000 issuers, one of them holding 20 % of the reports; 100,000 snapshots of 20,000 assets with about 10 reports each, plus one snapshot with 10,000 reports; 500 definitions, which the statements pin; 1,000 profiles with 50 requirements each. No data file is committed.
-- [ ] AC-5: Given the generator's documents for a small data set (at least 100 reports, signed by the test issuer, and 10 profiles with their definitions), when they are ingested and published through the API into an empty database, then the stored rows equal the rows the seeding writes for the same documents, so that the 1M data set is what ingest and publication would have stored.
+- [ ] AC-4: Given a run, then the data set is generated at run time from a fixed seed (the same seed gives the same data): 1,000,000 reports with 10 statements each, including an equivocating variant for 1 % of the report ids; 1,000 issuers, one of them holding 20 % of the reports; 100,000 snapshots of 20,000 assets with about 10 reports each, plus one snapshot with 10,000 reports; 500 definitions, which the statements pin; 1,000 profiles with 50 requirements each. A tenth of the reports and of the profiles are withdrawn, and 5,000 reports are legally deleted (only their tombstones remain), as in PROJ-12's `EXPLAIN` tests. No data file is committed.
+- [ ] AC-5: Given the generator's documents for a small data set (at least 100 reports, signed by the test issuer, and 10 profiles with their definitions), when they are ingested and published through the API into an empty database, a tenth of the reports and of the profiles are withdrawn through the API and five reports are deleted with `ofc artifact delete`, then the stored rows equal the rows the seeding writes for the same documents, withdrawals and deletions, apart from the times the OFC sets when storing, so that the 1M data set is what the OFC would have stored.
 
 **Query plans (hard gate)**
-- [ ] AC-6: Given the run, then every distinct SQL statement the OFC executes during AC-8 to AC-15 is recorded, and its plan with the parameters it ran with is checked against the 1M data set: none uses a sequential scan on the report, statement, profile, issuer, artifact or ownership tables. A statement that does fails the run and is named in the summary with its plan.
+- [ ] AC-6: Given the run, then every distinct SQL statement the OFC executes during AC-8 to AC-15 is recorded, and its plan with the parameters it ran with is checked against the 1M data set: none uses a sequential scan on the report, statement, profile, issuer, artifact, ownership, withdrawal or tombstone tables. A statement that does fails the run and is named in the summary with its plan.
 - [ ] AC-7: Given a statement on these tables that AC-8 to AC-15 never run (e.g. a refusal path), then it is not part of this gate; the per-feature `EXPLAIN` tests on 100,000 rows still cover it.
 
 **Latency budgets**
@@ -49,12 +50,12 @@
 - [ ] AC-11: Given pinned retrieval (`GET /artifacts/sha256/{hex}` of a report, a profile and a definition, drawn at random from the whole data set), then the p95 of each is measured against the budget of 20 ms.
 - [ ] AC-12: Given ingest of new, correctly signed reports from a test issuer whose JWKS is served in the test environment and already cached by the OFC (as in PROJ-7's E2E tests), then the p95 of `POST /v1/reports` is measured against the budget of 200 ms.
 - [ ] AC-13: Given a budgeted shape whose p95 is at most its budget, then it passes; above the budget and at most twice the budget, the run passes and the summary marks the shape as over budget; above twice the budget, the run fails.
-- [ ] AC-14: Given the other reads (`POST /v1/reports/search` without binding filters, `GET /v1/reports` by `issuer` and by `definition` with and without `parameters`, the unfiltered first page and a page with cursor, `GET /v1/profiles` by `purpose` and by `definition`, `GET /v1/issuers` with and without `prefix`, metadata, versions list and resolution), then they are measured as in AC-8 and shown in the summary without a budget; they fail the run only through AC-6 or AC-15.
+- [ ] AC-14: Given the other reads (`POST /v1/reports/search` without binding filters, `GET /v1/reports` by `issuer` and by `definition` with and without `parameters`, the unfiltered first page and a page with cursor, `GET /v1/profiles` by `purpose` and by `definition`, `GET /v1/issuers` with and without `prefix`, metadata, versions list and resolution, the searches of AC-9 and AC-10 with `withdrawn=include`, and `GET /artifacts/sha256/{hex}` of a deleted digest, which answers `410`), then they are measured as in AC-8 and shown in the summary without a budget; they fail the run only through AC-6 or AC-15.
 
 **Load and memory**
 - [ ] AC-15: Given the concurrent phase, when 16 clients send a mix of the requests of AC-9 to AC-12 and AC-14 for 2 minutes, then no response is a `5xx`, the OFC container is not killed or restarted and stays within its 512 MB limit; the summary shows the requests per second and the p95 of the phase without a budget.
-- [ ] AC-16: Given the OFC has started against the seeded database and received no request for 60 seconds, then the resident memory (RSS) of the OFC process is at most 256 MB.
-- [ ] AC-17: Given the concurrent phase has ended and the OFC has received no request for 2 minutes, then the RSS of the OFC process is again at most 256 MB. Settings of the image that make the JVM return memory after load are part of this feature and apply to every use of the image.
+- [ ] AC-16: Given the OFC has started against the seeded database and received no request other than the test environment's liveness check for 60 seconds, then the resident memory (RSS) of the OFC process is at most 256 MB.
+- [ ] AC-17: Given the concurrent phase has ended and the OFC has received no request other than the test environment's liveness check for 2 minutes, then the RSS of the OFC process is again at most 256 MB. Settings of the image that make the JVM return memory after load are part of this feature and apply to every use of the image.
 
 **Results and documentation**
 - [ ] AC-18: Given the test environment of the run, then PostgreSQL runs with the settings `docs/operations.md` recommends to the combined deployment as its minimum (e.g. memory for shared buffers and work memory), and `docs/operations.md` lists them with the runner's resources as the conditions under which the budgets hold.
@@ -76,7 +77,7 @@
 - The run is the project's own code (e.g. in `off-catalogue-e2e`), which the workflow and the local command start alike; the workflow only starts it and publishes its summary and JSON.
 - The data set is generated by the project's own code at run time; rows are written in bulk (e.g. `COPY`) rather than through the API, except for the ingest measurements.
 - If the run shows a plan with a sequential scan, a missed budget or a memory overrun on the current code, fixing it (indexes, queries, JVM settings) is part of this feature.
-- Features merged after this one (e.g. PROJ-12 withdrawal and tombstones, PROJ-13 metrics) extend the data set and the request shapes where they add tables or reads.
+- PROJ-12 and PROJ-13 were merged before this feature: the data set and the request shapes include PROJ-12's withdrawals and tombstones (AC-4 to AC-6, AC-14); PROJ-13 adds no table or read to measure, and the run uses the test environment as it is, metrics included. Features merged after this one (e.g. PROJ-15's `GET /v1/definitions`) extend the data set and the request shapes where they add tables or reads.
 
 ## Open Questions
 - [ ] _none_
@@ -89,3 +90,4 @@
 - Latency is measured sequentially; a separate 2-minute phase with 16 clients checks errors and the 512 MB limit. Idle RSS of at most 256 MB holds after start and again after load, so that the combined deployment can size the OFC by its idle memory (2026-12-07).
 - The plan gate covers every statement the OFC actually runs during the measurements, so that new queries are checked without anyone maintaining a list (2026-12-07).
 - The same run can be started locally with Docker, so that developers get quick feedback without waiting for a runner. The plan and memory gates mean the same on any machine; local latencies are labelled as local, and only the GitHub-hosted run, which the release uses, checks the PRD budgets, because the PRD states them for the CI runner (2026-12-07).
+- PROJ-12 was merged before this feature, so the data set holds a tenth of the reports and of the profiles withdrawn and 5,000 tombstones, the proportions of PROJ-12's `EXPLAIN` tests, and the plan gate covers the withdrawal and tombstone tables: the release then checks at 1M reports PROJ-12's design claim that its plans stay the same with a tenth withdrawn (2026-12-07).
