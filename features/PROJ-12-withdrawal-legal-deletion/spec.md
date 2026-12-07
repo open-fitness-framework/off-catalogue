@@ -38,7 +38,7 @@
 - [ ] AC-2: Given `DELETE /v1/artifacts/sha256/{hex}/withdrawal` by a caller who may withdraw the digest, then it is no longer withdrawn and the answer is `200` with the metadata without `withdrawnAt`; for a digest that is not withdrawn, the request changes nothing.
 - [ ] AC-3: Given a `report` or `evidence` digest, then only the publisher who first stored it (its provenance `sub`, PROJ-5 AC-19) may withdraw or reinstate it; given a digest of any other type, only a publisher who owns every id the digest is held under. Anyone else gets `403` with a problem code, and nothing changes.
 - [ ] AC-4: Given a digest the OFC does not hold, then `404`; a deleted digest, `410` (AC-15); a malformed digest, `400`; no gateway, an invalid or missing token, an unavailable gateway JWKS or a token without the publisher role, as in PROJ-16 AC-6. In each case nothing changes.
-- [ ] AC-5: Given the bytes of a withdrawn digest are published, ingested or uploaded again (PROJ-6 AC-7, PROJ-7 AC-2, PROJ-16), then the answer is as for any identical re-submission (`200`), and the digest stays withdrawn.
+- [ ] AC-5: Given the bytes of a withdrawn digest are published, ingested or uploaded again, then the answer is the same as without the withdrawal (`200` for an identical re-submission, PROJ-6 AC-7, PROJ-7 AC-2, PROJ-16 AC-2; `201` when an upload adds a new id, PROJ-16 AC-2), and the digest stays withdrawn.
 
 **Effects of a withdrawal**
 - [ ] AC-6: Given a withdrawn digest, then `GET /v1/reports`, `POST /v1/reports/search` and `GET /v1/profiles` (PROJ-8) do not list it; given `withdrawn=include` (in the `POST` body `"withdrawn": "include"`), they list it like any other item, with `withdrawnAt`. Every listed item that is withdrawn has `withdrawnAt`; others have none.
@@ -84,6 +84,7 @@
 ## Technical Requirements (optional)
 - The tombstone is checked in the transaction that stores a digest, so that a deleted digest can never be stored again while its tombstone stands.
 - A deletion erases the database records and writes the tombstone in one transaction, then removes the bytes from the blob store; running it again is safe.
+- AC-13 is the exception to PROJ-9 AC-1 ("nothing else creates, changes or removes an entry"), which PROJ-9 leaves to this feature in its Out of Scope; a withdrawal changes nothing in the directory (AC-10).
 - The commands follow `docs/design-system.md` (no prompts, results on stdout, exit codes `0`, `2`, `3`, settings as `OFC_…` variables). The deletion command uses the configured blob store settings; the operator runs it with a credential that may delete object versions and bypass governance retention.
 - PROJ-13 (observability) is being built in parallel: whichever of the two is merged second adds the events of this feature (`artifact.withdrawn`, `artifact.reinstated`, `artifact.deleted`, `artifact.deletion_lifted`) to the event catalogue.
 
