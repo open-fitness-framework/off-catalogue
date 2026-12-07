@@ -67,6 +67,8 @@
     <jspecify.version>1.0.1</jspecify.version>
     <javalin.version>7.3.0</javalin.version>
     <jte.version>3.2.5</jte.version>
+    <!-- Test only: parses the DCAT view (PROJ-15 AC-19) as JSON-LD and Turtle -->
+    <rdf4j.version>5.3.2</rdf4j.version>
     <picocli.version>4.7.7</picocli.version>
     <postgresql.version>42.7.15</postgresql.version>
     <hikaricp.version>7.1.0</hikaricp.version>
@@ -181,6 +183,16 @@
         <groupId>gg.jte</groupId>
         <artifactId>jte</artifactId>
         <version>${jte.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.rdf4j</groupId>
+        <artifactId>rdf4j-rio-jsonld</artifactId>
+        <version>${rdf4j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.rdf4j</groupId>
+        <artifactId>rdf4j-rio-turtle</artifactId>
+        <version>${rdf4j.version}</version>
       </dependency>
       <dependency>
         <groupId>info.picocli</groupId>

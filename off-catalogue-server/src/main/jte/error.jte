@@ -6,7 +6,7 @@
 <p>${page.detail()}</p>
 <p>Problem code: <code>${page.code()}</code></p>
 @if(page.deletedAt() != null)
-<p>Deleted at: <span class="mono">${page.deletedAt()}</span></p>
+<p>deletedAt: <span class="mono">${page.deletedAt()}</span></p>
 @endif
 @if(page.reason() != null)
 <p>Reason category: <span class="mono">${page.reason()}</span></p>
