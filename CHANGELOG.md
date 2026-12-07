@@ -7,7 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release
 `scripts/release/prepare <version>`, which needs a section `## [<version>]` here (runbook "Release" in
 `docs/operations.md`).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-07
 
 ### Added
 - PROJ-1: Conventions check of the operations setup.
@@ -20,10 +20,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release
 - PROJ-8: Indexes and search API: snapshot binding, requirements (definitions with parameters), purposes, definitions used.
 - PROJ-9: Issuer directory: `GET /v1/issuers` with the JWKS link, keys used and report count.
 - PROJ-10: Performance run at 1 million reports (plan gate, p95 budgets, concurrent phase within 512 MB, idle memory) in every release and by hand, also locally with Docker; recommended PostgreSQL settings in `docs/operations.md`; the image returns unused heap when idle (G1 periodic collection, tight free-heap ratios, `MALLOC_ARENA_MAX=2`).
-- PROJ-12: Withdrawal and legal deletion: `PUT`/`DELETE /v1/artifacts/sha256/{hex}/withdrawal` hides an artifact from search (`withdrawn=include` shows it, with `withdrawnAt`); operator commands `ofc artifact delete` (tombstone, `410`/`409 ARTIFACT_DELETED`, every S3 object version removed) and `ofc artifact lift-deletion`.
-- PROJ-14: Release of a versioned `linux/amd64` image to GHCR with SBOM and build provenance, and a GitHub Release with the runnable JAR and `SHA256SUMS`.
-- PROJ-16: Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations) with size limits and a media-type allowlist per type.
-- PROJ-15: Read-only pages (`/`, `/profiles`, `/definitions`, `/issuers`, `/reports`, their detail pages and `/digests/<hex>`), styled after open-fitness-framework.org without JavaScript; `GET /v1/definitions`; the DCAT view `GET /dcat` (JSON-LD or Turtle); optional operator details (`OFC_OPERATOR_NAME`, `OFC_OPERATOR_URL`, `OFC_CONTACT_EMAIL`, `OFC_LEGAL_NOTICE_URL`, `OFC_PRIVACY_URL`); a preview of each pull request holding the specification examples.
 - PROJ-11: The specification examples end to end: Appendix A and the INSPIRE road network and tree-vitality guides vendored unchanged, a reusable example environment (`deploy/compose.examples.yml`) that loads them through the API, and discovery checks for their six documented requests in CI.
+- PROJ-12: Withdrawal and legal deletion: `PUT`/`DELETE /v1/artifacts/sha256/{hex}/withdrawal` hides an artifact from search (`withdrawn=include` shows it, with `withdrawnAt`); operator commands `ofc artifact delete` (tombstone, `410`/`409 ARTIFACT_DELETED`, every S3 object version removed) and `ofc artifact lift-deletion`.
+- PROJ-13: Application observability: JSON log lines with request ids (`X-Request-Id` taken over or generated) and an event catalogue in `docs/operations.md`; an access log (`http.request`, reads at `DEBUG`, writes at `INFO`); `OFC_LOG_LEVEL`; Prometheus metrics with `ofc_build_info` at `GET /metrics` on a separate management port (`OFC_METRICS_ENABLED`, `OFC_METRICS_PORT`).
+- PROJ-14: Release of a versioned `linux/amd64` image to GHCR with SBOM and build provenance, and a GitHub Release with the runnable JAR and `SHA256SUMS`.
+- PROJ-15: Read-only pages (`/`, `/profiles`, `/definitions`, `/issuers`, `/reports`, their detail pages and `/digests/<hex>`), styled after open-fitness-framework.org without JavaScript; `GET /v1/definitions`; the DCAT view `GET /dcat` (JSON-LD or Turtle); optional operator details (`OFC_OPERATOR_NAME`, `OFC_OPERATOR_URL`, `OFC_CONTACT_EMAIL`, `OFC_LEGAL_NOTICE_URL`, `OFC_PRIVACY_URL`); a preview of each pull request holding the specification examples.
+- PROJ-16: Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations) with size limits and a media-type allowlist per type.
 
-[Unreleased]: https://github.com/open-fitness-framework/off-catalogue/commits/main
+[0.1.0]: https://github.com/open-fitness-framework/off-catalogue/releases/tag/v0.1.0
