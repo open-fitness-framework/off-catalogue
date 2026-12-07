@@ -36,6 +36,8 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.ObjectLockEnabled;
+import software.amazon.awssdk.services.s3.model.ObjectLockRetentionMode;
 
 /**
  * Tests that control the containers of the test environment: memory under four parallel 256 MiB
@@ -303,7 +305,15 @@ class ContainersE2EIT {
                     AwsBasicCredentials.create(settings.accessKeyId(), settings.secretAccessKey())))
             .httpClient(UrlConnectionHttpClient.create())
             .build()) {
-      client.createBucket(b -> b.bucket(settings.bucket()));
+      // As the s3-bucket step of compose.test.yml: object lock, governance retention (PROJ-12)
+      client.createBucket(b -> b.bucket(settings.bucket()).objectLockEnabledForBucket(true));
+      client.putObjectLockConfiguration(b ->
+          b.bucket(settings.bucket())
+              .objectLockConfiguration(c ->
+                  c.objectLockEnabled(ObjectLockEnabled.ENABLED)
+                      .rule(r ->
+                          r.defaultRetention(
+                              d -> d.mode(ObjectLockRetentionMode.GOVERNANCE).days(1)))));
     }
   }
 

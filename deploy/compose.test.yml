@@ -72,13 +72,15 @@ services:
       retries: 30
 
   s3-bucket:
-    # One-off step: creates the test bucket
+    # One-off step: creates the test bucket with versioning and object lock, default retention in
+    # governance mode (PROJ-12 AC-22: the legal deletion removes every version of an object)
     image: cgr.dev/chainguard/minio:latest-dev@sha256:3ba9d4f45ca08987e5820ce22646090cb238235ad1230d7a0671427472b5a60d
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
         mc alias set local http://s3:9000 ofc-test "$$(cat /run/test-config/s3-secret-key)"
-        && mc mb --ignore-existing local/ofc-test
+        && mc mb --with-lock --ignore-existing local/ofc-test
+        && mc retention set --default GOVERNANCE 1d local/ofc-test
     environment:
       MC_CONFIG_DIR: /tmp/mc
     configs:

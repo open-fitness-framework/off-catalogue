@@ -119,7 +119,7 @@ class OfcTest {
     };
     assertThat(ofc().execute(args)).isZero();
     assertThat(ofc().execute(args)).isZero();
-    assertThat(out.toString()).contains("Migrations applied: 7").contains("Migrations applied: 0");
+    assertThat(out.toString()).contains("Migrations applied: 8").contains("Migrations applied: 0");
   }
 
   @Test

@@ -52,7 +52,11 @@ import org.openfitnessframework.off.catalogue.search.ReportSearch;
 import org.openfitnessframework.off.catalogue.search.SearchFixtures;
 import org.openfitnessframework.off.catalogue.server.contract.OpenApiContract;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
+import org.openfitnessframework.off.catalogue.store.DeletionReason;
 import org.openfitnessframework.off.catalogue.store.FileBlobStore;
+import org.openfitnessframework.off.catalogue.store.LegalDeletion;
+import org.openfitnessframework.off.catalogue.store.Sha256;
+import org.openfitnessframework.off.catalogue.store.Withdrawals;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -699,5 +703,81 @@ class SearchRoutesTest {
     }
     HttpResponse<byte[]> response = get("/v1/profiles");
     assertThat(response.statusCode()).isEqualTo(500);
+  }
+
+  // --- PROJ-12 ---
+
+  private Withdrawals withdrawals() {
+    return new Withdrawals(pool, Clock.systemUTC());
+  }
+
+  @Test
+  void withdrawnReportsAreHiddenUnlessIncluded() throws Exception {
+    withdrawals().withdraw("pipeline", new Sha256(negative));
+    // AC-6
+    assertThat(reports("")).containsExactlyInAnyOrder(positive, elsewhere);
+    assertThat(reports("?withdrawn=exclude")).containsExactlyInAnyOrder(positive, elsewhere);
+    HttpResponse<byte[]> included = get("/v1/reports?withdrawn=include");
+    assertThat(digests(json(included))).containsExactlyInAnyOrder(positive, negative, elsewhere);
+    json(included)
+        .path("items")
+        .forEach(item -> {
+          boolean withdrawn = item.path("digest").path("value").asString().equals(negative);
+          assertThat(item.has("withdrawnAt")).isEqualTo(withdrawn);
+        });
+    assertThat(reports("?snapshotId=" + enc(s1.snapshotId()))).containsExactly(positive);
+    // The POST body knows the member too
+    String statements = "[" + statement(OTHER, otherDigest, "{}") + "]";
+    HttpResponse<byte[]> body =
+        post("{\"statements\":" + statements + ",\"withdrawn\":\"include\"}");
+    assertThat(digests(json(body))).containsExactly(negative);
+    assertThat(digests(json(post("{\"statements\":" + statements + "}")))).isEmpty();
+  }
+
+  @Test
+  void anInvalidWithdrawnValueIsRefused() throws Exception {
+    problem("/v1/reports?withdrawn=all", 400, "INVALID_WITHDRAWN");
+    problem("/v1/profiles?withdrawn=yes", 400, "INVALID_WITHDRAWN");
+    HttpResponse<byte[]> response =
+        post(
+            "{\"statements\":["
+                + statement(OTHER, otherDigest, "{}")
+                + "],\"withdrawn\":\"maybe\"}");
+    assertThat(response.statusCode()).isEqualTo(400);
+    assertThat(json(response).path("violations").get(0).path("code").asString())
+        .isEqualTo("INVALID_WITHDRAWN");
+    assertThat(json(response).path("violations").get(0).path("pointer").asString())
+        .isEqualTo("/withdrawn");
+  }
+
+  @Test
+  void theNextLinkKeepsWithdrawnAndACursorOfTheOtherValueIsRefused() throws Exception {
+    withdrawals().withdraw("pipeline", new Sha256(negative));
+    HttpResponse<byte[]> first = get("/v1/reports?withdrawn=include&limit=1");
+    String next = json(first).path("next").asString();
+    assertThat(next).contains("withdrawn=include");
+    assertThat(collect("/v1/reports?withdrawn=include&limit=1")).hasSize(3);
+    String cursor = next.substring(next.indexOf("cursor=") + 7).split("&", -1)[0];
+    problem("/v1/reports?limit=1&cursor=" + cursor, 400, "INVALID_CURSOR");
+  }
+
+  @Test
+  void aWithdrawnProfileIsHiddenButStillFiltersAndADeletedOneIsGone() throws Exception {
+    withdrawals().withdraw("pipeline", new Sha256(profileDigest));
+    HttpResponse<byte[]> hidden = get("/v1/profiles");
+    assertThat(digests(json(hidden))).isEmpty();
+    HttpResponse<byte[]> included = get("/v1/profiles?withdrawn=include");
+    assertThat(digests(json(included))).containsExactly(profileDigest);
+    assertThat(json(included).path("items").get(0).has("withdrawnAt")).isTrue();
+    String filter = "?profile=" + enc(PROFILE) + "&profileDigest=" + profileDigest;
+    assertThat(reports(filter)).isNotEmpty();
+    // AC-12: after a legal deletion the filter answers 410 with the tombstone
+    new LegalDeletion(pool, Clock.systemUTC())
+        .delete(new Sha256(profileDigest), DeletionReason.COURT_ORDER, new FileBlobStore(blobs));
+    HttpResponse<byte[]> gone = get("/v1/reports" + filter);
+    assertThat(gone.statusCode()).isEqualTo(410);
+    assertThat(json(gone).path("code").asString()).isEqualTo("ARTIFACT_DELETED");
+    assertThat(json(gone).path("reason").asString()).isEqualTo("court-order");
+    assertThat(json(gone).path("deletedAt").asString()).isNotEmpty();
   }
 }

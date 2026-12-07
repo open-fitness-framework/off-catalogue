@@ -27,6 +27,22 @@ final class Docker {
     return output.trim();
   }
 
+  /** The exit code and the output (stdout and stderr) of a command. */
+  record Result(int exitCode, String output) {}
+
+  /** Runs a command in a running container and returns its exit code and output. */
+  static Result exec(String container, String... command) throws IOException, InterruptedException {
+    List<String> all = new ArrayList<>(List.of("docker", "exec", container));
+    all.addAll(List.of(command));
+    Process process = new ProcessBuilder(all).redirectErrorStream(true).start();
+    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    if (!process.waitFor(180, TimeUnit.SECONDS)) {
+      process.destroyForcibly();
+      throw new IOException("docker exec timed out");
+    }
+    return new Result(process.exitValue(), output);
+  }
+
   /** The container id of a compose service, found by its label. */
   static String container(String service) throws IOException, InterruptedException {
     List<String> filter = new ArrayList<>(List.of("ps", "-aq", "--filter"));
