@@ -193,13 +193,17 @@ public final class Withdrawals {
         .one();
   }
 
-  /** Writes the withdrawal time (or null) onto the search rows of a report or profile. */
+  /**
+   * Writes the withdrawal time (or null) onto the search rows of a report or profile and onto the
+   * published version of a definition (its row in the definitions list).
+   */
   private static void markSearchRows(
       Handle handle, Artifact artifact, @Nullable OffsetDateTime withdrawnAt) {
     String[] statements =
         switch (artifact.type()) {
           case REPORT -> WithdrawalQueries.MARK_REPORT;
           case PROFILE -> WithdrawalQueries.MARK_PROFILE;
+          case DEFINITION -> WithdrawalQueries.MARK_DEFINITION;
           default -> new String[0];
         };
     for (String sql : statements) {

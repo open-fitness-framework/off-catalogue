@@ -287,6 +287,9 @@ public class ArtifactQueriesExplainTest {
     for (String sql : WithdrawalQueries.MARK_PROFILE) {
       assertThat(plan(sql, now, digest)).doesNotContain("Seq Scan").contains("Index");
     }
+    for (String sql : WithdrawalQueries.MARK_DEFINITION) {
+      assertThat(plan(sql, now, digest)).doesNotContain("Seq Scan").contains("Index");
+    }
     assertThat(plan(WithdrawalQueries.REPORT_ROW, digest))
         .doesNotContain("Seq Scan")
         .contains("report_pkey");

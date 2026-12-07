@@ -70,6 +70,25 @@ public final class SearchFixtures {
   }
 
   /**
+   * A measurement assertion definition that accepts any parameters object.
+   *
+   * @param id the definition id
+   * @param version the version
+   * @return the JSON document
+   */
+  public static String measurementDefinition(String id, String version) {
+    return "{\"specVersion\":\"0.3-draft\",\"type\":\"AssertionDefinition\",\"id\":\""
+        + id
+        + "\",\"version\":\""
+        + version
+        + "\",\"kind\":\"measurement\",\"name\":\"Measure "
+        + version
+        + "\",\"assessedProperty\":\"accuracy\",\"parameterSchema\":{\"type\":\"object\"},"
+        + "\"interpretation\":\"Share of correct answers.\",\"indeterminateCases\":[],"
+        + "\"valueType\":\"decimal\",\"unit\":\"http://qudt.org/vocab/unit/PERCENT\"}";
+  }
+
+  /**
    * The digest of a document.
    *
    * @param document the JSON document
