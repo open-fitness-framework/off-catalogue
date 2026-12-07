@@ -41,6 +41,7 @@
 ## Logs
 
 - JSON lines on stdout: `ts` (UTC, RFC 3339), `level`, `event` (a stable dotted name such as `artifact.stored`, `report.ingested`, `report.rejected`, `jwks.fetch_failed`, `artifact.deleted`), `requestId`, `publisher` (the gateway `sub`, on writes only), plus event fields such as the digest and the problem code.
+- Since PROJ-13: one JSON object per line (stdout for `ofc serve`, stderr for the other commands), event fields as top-level members with their JSON types, never text inside a message; every new event is added to the event catalogue in `docs/operations.md` (a test fails otherwise). Log with SLF4J's fluent API: `LOG.atInfo().setMessage("<event>").addKeyValue("<field>", value).log()`; the event name is a string literal. `error` carries an exception class; only `request.failed` (a `500`) has `stackTrace`.
 - Never tokens, request bodies, key material, URL query strings or credentials. URLs are logged as scheme, host and path.
 
 ## Commands (`ofc`)
