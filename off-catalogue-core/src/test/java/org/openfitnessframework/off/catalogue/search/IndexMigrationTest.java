@@ -22,7 +22,9 @@ import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -115,8 +117,8 @@ class IndexMigrationTest {
       for (String table : STORED_TABLES) {
         copy(live, earlier, table);
       }
-      // V7 and V8 (PROJ-12)
-      assertThat(Migrations.migrate(earlier)).isEqualTo(2);
+      // V7, V8 (PROJ-12) and V9 (PROJ-15)
+      assertThat(Migrations.migrate(earlier)).isEqualTo(3);
 
       for (String table : INDEX_TABLES) {
         assertThat(rows(earlier, table)).as(table).isNotEmpty().isEqualTo(rows(live, table));
@@ -286,19 +288,33 @@ class IndexMigrationTest {
         Statement select = source.createStatement();
         ResultSet rs = select.executeQuery("SELECT * FROM " + table)) {
       ResultSetMetaData meta = rs.getMetaData();
-      int columns = meta.getColumnCount();
+      // Only the columns the earlier schema has: later migrations add columns (e.g. V9)
+      Set<String> known = new HashSet<>();
+      try (Statement probe = target.createStatement();
+          ResultSet empty = probe.executeQuery("SELECT * FROM " + table + " LIMIT 0")) {
+        ResultSetMetaData targetMeta = empty.getMetaData();
+        for (int i = 1; i <= targetMeta.getColumnCount(); i++) {
+          known.add(targetMeta.getColumnName(i));
+        }
+      }
+      List<Integer> columns = new ArrayList<>();
       StringBuilder names = new StringBuilder();
       StringBuilder marks = new StringBuilder();
-      for (int i = 1; i <= columns; i++) {
-        names.append(i > 1 ? ", " : "").append(meta.getColumnName(i));
-        marks.append(i > 1 ? ", " : "").append('?');
+      for (int i = 1; i <= meta.getColumnCount(); i++) {
+        if (!known.contains(meta.getColumnName(i))) {
+          continue;
+        }
+        names.append(columns.isEmpty() ? "" : ", ").append(meta.getColumnName(i));
+        marks.append(columns.isEmpty() ? "" : ", ").append('?');
+        columns.add(i);
       }
       try (PreparedStatement insert =
           target.prepareStatement(
               "INSERT INTO " + table + " (" + names + ") VALUES (" + marks + ")")) {
         while (rs.next()) {
-          for (int i = 1; i <= columns; i++) {
-            insert.setObject(i, rs.getObject(i), meta.getColumnType(i));
+          for (int k = 0; k < columns.size(); k++) {
+            int i = columns.get(k);
+            insert.setObject(k + 1, rs.getObject(i), meta.getColumnType(i));
           }
           insert.executeUpdate();
         }

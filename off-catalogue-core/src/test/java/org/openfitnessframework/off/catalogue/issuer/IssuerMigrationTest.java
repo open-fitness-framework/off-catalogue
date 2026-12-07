@@ -94,9 +94,9 @@ class IssuerMigrationTest {
       for (String table : REPORT_TABLES) {
         copy(live, earlier, table);
       }
-      // V5 (this directory), V6 (PROJ-6, published versions), V7 (PROJ-8, search indexes) and V8
-      // (PROJ-12, withdrawal and deletion)
-      assertThat(Migrations.migrate(earlier)).isEqualTo(4);
+      // V5 (this directory), V6 (PROJ-6, published versions), V7 (PROJ-8, search indexes), V8
+      // (PROJ-12, withdrawal and deletion) and V9 (PROJ-15, definitions list)
+      assertThat(Migrations.migrate(earlier)).isEqualTo(5);
 
       IssuerPage expected = new IssuerDirectory(live).page(IssuerFilter.all(), null, 1000);
       IssuerPage migrated = new IssuerDirectory(earlier).page(IssuerFilter.all(), null, 1000);
