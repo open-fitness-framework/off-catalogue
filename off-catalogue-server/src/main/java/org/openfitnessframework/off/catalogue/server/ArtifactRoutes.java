@@ -418,7 +418,14 @@ public final class ArtifactRoutes {
     return id;
   }
 
-  static int limit(QueryParameters query) {
+  /**
+   * The {@code limit} parameter: absent gives {@link #DEFAULT_LIMIT}.
+   *
+   * @param query the parameters
+   * @return 1 to {@link ArtifactStore#MAX_PAGE_SIZE}
+   * @throws ProblemException {@code INVALID_LIMIT} otherwise
+   */
+  public static int limit(QueryParameters query) {
     String limit = single(query, "limit", ProblemCode.INVALID_LIMIT);
     if (limit == null) {
       return DEFAULT_LIMIT;
@@ -441,8 +448,13 @@ public final class ArtifactRoutes {
 
   /**
    * The single value of a parameter, null if absent; a repeated or undecodable value is invalid.
+   *
+   * @param query the parameters
+   * @param name the parameter name
+   * @param invalid the problem code of a repeated or undecodable value
+   * @return the value or null
    */
-  static @Nullable String single(QueryParameters query, String name, ProblemCode invalid) {
+  public static @Nullable String single(QueryParameters query, String name, ProblemCode invalid) {
     List<@Nullable String> values = query.all(name);
     if (values.isEmpty()) {
       return null;

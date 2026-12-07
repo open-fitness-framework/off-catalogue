@@ -59,6 +59,8 @@ public enum ProblemCode {
   ARTIFACT_NOT_FOUND(404),
   /** The catalogue holds no profile with the given id and digest. */
   PROFILE_NOT_FOUND(404),
+  /** The issuer directory does not list the issuer (the issuer page of PROJ-15). */
+  ISSUER_NOT_FOUND(404),
   /**
    * The digest was deleted for a legal reason: {@code 410} when reading, {@code 409} when its bytes
    * are stored again; with {@code deletedAt} and {@code reason}.

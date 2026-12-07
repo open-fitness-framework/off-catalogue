@@ -55,6 +55,7 @@ class OpenApiDocumentTest {
             "/v1/artifacts",
             "/v1/issuers",
             "/v1/definitions",
+            "/dcat",
             "/v1/profiles",
             "/v1/publisher");
   }

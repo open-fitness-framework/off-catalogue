@@ -1,0 +1,10 @@
+The OFF logo mark (logo.svg) is the favicon of the Open Fitness Framework website
+(https://www.open-fitness-framework.org/), copied unchanged from
+https://github.com/open-fitness-framework/off-website (public/favicon.svg).
+
+Copyright © 2026 wetransform GmbH and the Open Fitness Framework contributors.
+
+Licensed under the W3C Document License, 2023 version, as adapted in the LICENSE.md of the
+off-website repository: https://www.w3.org/copyright/document-license-2023/
+The licence grants no rights to the names "Open Fitness Framework" and "OFF" beyond what the
+specification's rules on the use of the name allow.

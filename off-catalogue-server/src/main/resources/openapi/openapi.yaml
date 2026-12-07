@@ -203,6 +203,48 @@ paths:
             application/json:
               schema:
                 type: object
+  /dcat:
+    get:
+      operationId: getDcat
+      tags: [operations]
+      summary: DCAT description of the catalogue
+      description: |
+        A DCAT 3 description of the catalogue for data portals: the OFC as one `dcat:Catalog`
+        (title, description, `foaf:homepage` the read-only pages, `dct:conformsTo` the OFF 0.3
+        specification, and the operator as `dct:publisher` and `dcat:contactPoint` when
+        configured) with one `dcat:service`: a `dcat:DataService` whose `dcat:endpointURL` is this
+        API and whose `dcat:endpointDescription` is `/openapi.json`. It lists no datasets: the
+        artifacts are found through the API. JSON-LD unless the `Accept` header prefers
+        `text/turtle`; both carry the same triples. URLs are absolute when the public base URL is
+        configured, otherwise relative to this document.
+      parameters:
+        - name: Accept
+          in: header
+          required: false
+          description: "`text/turtle` for Turtle; anything else (also `text/html`, `*/*`) gives JSON-LD."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The catalog description.
+          headers:
+            Vary:
+              description: The answer depends on `Accept`.
+              schema:
+                type: string
+                const: Accept
+            X-Content-Type-Options:
+              $ref: "#/components/headers/NoSniff"
+          content:
+            application/ld+json:
+              schema:
+                type: object
+                required: ["@context", "@graph"]
+            text/turtle:
+              schema:
+                type: string
+        "500":
+          $ref: "#/components/responses/InternalError"
   /artifacts/sha256/{hex}:
     parameters:
       - $ref: "#/components/parameters/PathDigest"
@@ -1356,6 +1398,94 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
   /v1/definitions:
+    get:
+      operationId: listDefinitions
+      tags: [search]
+      summary: List assertion definitions
+      description: |
+        The assertion definitions the catalogue holds, every held version, sorted by `id` in byte
+        order, then by `storedAt` and digest, in keyset pages. `kind` and `prefix` (the start of
+        the `id`, percent-decoded as UTF-8, `+` stays a plus sign, compared exactly) combine with
+        AND; without filters every definition is listed. Withdrawn definitions are left out unless
+        `withdrawn=include`. No match gives an empty list. Being listed says nothing about a
+        definition's validity or fitness.
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          description: The definition `kind`.
+          schema:
+            type: string
+            enum: [test, measurement]
+        - name: prefix
+          in: query
+          required: false
+          description: Every definition whose `id` starts with this string (1 to 2048 characters).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+        - $ref: "#/components/parameters/Withdrawn"
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1 to 1000.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor from the `next` link of the previous page, for the same filters.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: One page of definitions.
+          headers:
+            Link:
+              description: '`<url>; rel="next"` when there is a next page; absent on the last page.'
+              schema:
+                type: string
+                pattern: '^<[^>]+>; rel="next"$'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DefinitionListPage"
+              example:
+                items:
+                  - id: https://defs.example.org/off/attribute-completeness/1.0
+                    digest:
+                      algorithm: sha-256
+                      value: 9e2efca934af8ac63cd33de17381b3641b0ef24031fb6eeb06e216d3099e282d
+                    href: /artifacts/sha256/9e2efca934af8ac63cd33de17381b3641b0ef24031fb6eeb06e216d3099e282d
+                    version: 1.0.0
+                    name: Share of features with a value for an attribute
+                    kind: measurement
+                next: /v1/definitions?limit=1&cursor=ZDEuMTc4
+        "400":
+          description: |
+            `INVALID_FILTER` (`kind` not `test` or `measurement`, or repeated), `INVALID_PREFIX`
+            (`prefix` empty, repeated or longer than 2048 characters), `INVALID_WITHDRAWN`,
+            `INVALID_LIMIT`, `INVALID_CURSOR` (repeated, malformed or made for other filters).
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/ProblemNoStore"
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      status:
+                        const: 400
+                      code:
+                        enum: [INVALID_FILTER, INVALID_PREFIX, INVALID_WITHDRAWN, INVALID_LIMIT, INVALID_CURSOR]
+        "500":
+          $ref: "#/components/responses/InternalError"
     post:
       operationId: publishDefinition
       tags: [publication]
@@ -2357,6 +2487,42 @@ components:
         next:
           type: string
           description: The URL of the next page; absent on the last page.
+    DefinitionListItem:
+      type: object
+      description: A held assertion definition version.
+      required: [id, digest, href, version, name, kind]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        digest:
+          $ref: "#/components/schemas/Digest"
+        href:
+          type: string
+          description: The byte URL of the definition.
+          pattern: "/artifacts/sha256/[0-9a-f]{64}$"
+        version:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [test, measurement]
+        withdrawnAt:
+          $ref: "#/components/schemas/WithdrawnAt"
+    DefinitionListPage:
+      type: object
+      description: One page of definitions, by id, then storage time and digest.
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DefinitionListItem"
+        next:
+          type: string
+          description: The URL of the next page; absent on the last page.
     ProbeStatus:
       type: object
       description: Result of a probe, without details.
@@ -2778,6 +2944,7 @@ components:
             - INVALID_PARAMETERS
             - INVALID_SEARCH
             - PROFILE_NOT_FOUND
+            - ISSUER_NOT_FOUND
             - INVALID_WITHDRAWN
             - WITHDRAWAL_NOT_PERMITTED
             - ARTIFACT_DELETED

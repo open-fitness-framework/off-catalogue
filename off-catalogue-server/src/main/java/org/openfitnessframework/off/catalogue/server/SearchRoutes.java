@@ -106,8 +106,45 @@ public final class SearchRoutes {
 
   // --- GET /v1/reports ---
 
-  private void listReports(Context ctx) {
-    QueryParameters query = QueryParameters.parse(ctx.queryString());
+  /**
+   * The checked parameters of a {@code GET /v1/reports} request.
+   *
+   * @param filter the filters
+   * @param given the given filter values in the order of the next link
+   * @param limit the page size
+   * @param cursor the cursor, or null for the first page
+   * @param withProfile whether a profile is searched (the items name the matched requirements)
+   */
+  public record ReportQuery(
+      ReportFilter filter,
+      Map<String, String> given,
+      int limit,
+      @Nullable String cursor,
+      boolean withProfile) {
+
+    /** Copies the map. */
+    public ReportQuery {
+      given = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(given));
+    }
+
+    /**
+     * The filters as the start of a query string.
+     *
+     * @return each {@code name=value} (percent-encoded) followed by {@code &}
+     */
+    public String filterQuery() {
+      return query(given);
+    }
+  }
+
+  /**
+   * Checks the parameters of a report search as {@code GET /v1/reports} does.
+   *
+   * @param query the parameters
+   * @return the checked request
+   * @throws ProblemException with the problem code of the first refused value
+   */
+  public static ReportQuery parseReports(QueryParameters query) {
     // The filters in the order of the next link
     Map<String, String> given = new LinkedHashMap<>();
     String assetId = value(query, "assetId", ProblemCode.INVALID_FILTER, given);
@@ -154,9 +191,19 @@ public final class SearchRoutes {
             .profile(profile, profileDigest == null ? null : new Sha256(profileDigest))
             .includeWithdrawn(includeWithdrawn)
             .build();
-    ReportPage page;
+    return new ReportQuery(filter, given, limit, cursor, profile != null);
+  }
+
+  /**
+   * One page of a report search, as {@code GET /v1/reports} reads it.
+   *
+   * @param query the checked request
+   * @return the page
+   * @throws ProblemException {@code INVALID_CURSOR} or {@code PROFILE_NOT_FOUND}
+   */
+  public ReportPage reports(ReportQuery query) {
     try {
-      page = reports.page(filter, cursor, limit);
+      return reports.page(query.filter(), query.cursor(), query.limit());
     } catch (InvalidSearchCursorException e) {
       throw invalidCursor();
     } catch (ProfileNotFoundException e) {
@@ -164,11 +211,16 @@ public final class SearchRoutes {
           ProblemCode.PROFILE_NOT_FOUND,
           "The catalogue holds no profile with this id and profileDigest.");
     }
-    ObjectNode body = reportPage(page, profile != null ? Matches.REQUIREMENTS : Matches.NONE);
+  }
+
+  private void listReports(Context ctx) {
+    ReportQuery parsed = parseReports(QueryParameters.parse(ctx.queryString()));
+    ReportPage page = reports(parsed);
+    ObjectNode body = reportPage(page, parsed.withProfile() ? Matches.REQUIREMENTS : Matches.NONE);
     String next = page.next();
     if (next != null) {
       String url =
-          urls.url("/v1/reports?" + query(given) + "limit=" + limit + "&cursor=")
+          urls.url("/v1/reports?" + parsed.filterQuery() + "limit=" + parsed.limit() + "&cursor=")
               + PublicUrls.encode(next);
       body.put("next", url);
       ctx.header("Link", "<" + url + ">; rel=\"next\"");
@@ -182,7 +234,7 @@ public final class SearchRoutes {
   private static final String INCLUDE = "include";
 
   /** {@code withdrawn=exclude|include}, once; whether withdrawn items are listed. */
-  private static boolean withdrawn(QueryParameters query, Map<String, String> given) {
+  static boolean withdrawn(QueryParameters query, Map<String, String> given) {
     String value = ArtifactRoutes.single(query, "withdrawn", ProblemCode.INVALID_WITHDRAWN);
     if (value == null) {
       return false;
@@ -271,7 +323,7 @@ public final class SearchRoutes {
   }
 
   /** The filters as the start of a query string, each followed by {@code &}. */
-  private static String query(Map<String, String> given) {
+  static String query(Map<String, String> given) {
     StringBuilder query = new StringBuilder();
     given.forEach((name, value) ->
         query.append(name).append('=').append(PublicUrls.encode(value)).append('&'));
@@ -510,8 +562,40 @@ public final class SearchRoutes {
 
   // --- GET /v1/profiles ---
 
-  private void listProfiles(Context ctx) {
-    QueryParameters query = QueryParameters.parse(ctx.queryString());
+  /**
+   * The checked parameters of a {@code GET /v1/profiles} request.
+   *
+   * @param filter the filters
+   * @param given the given filter values in the order of the next link
+   * @param limit the page size
+   * @param cursor the cursor, or null for the first page
+   */
+  public record ProfileQuery(
+      ProfileFilter filter, Map<String, String> given, int limit, @Nullable String cursor) {
+
+    /** Copies the map. */
+    public ProfileQuery {
+      given = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(given));
+    }
+
+    /**
+     * The filters as the start of a query string.
+     *
+     * @return each {@code name=value} (percent-encoded) followed by {@code &}
+     */
+    public String filterQuery() {
+      return query(given);
+    }
+  }
+
+  /**
+   * Checks the parameters of a profile search as {@code GET /v1/profiles} does.
+   *
+   * @param query the parameters
+   * @return the checked request
+   * @throws ProblemException with the problem code of the first refused value
+   */
+  public static ProfileQuery parseProfiles(QueryParameters query) {
     Map<String, String> given = new LinkedHashMap<>();
     String purpose = value(query, "purpose", ProblemCode.INVALID_FILTER, given);
     String definition = value(query, "definition", ProblemCode.INVALID_ARTIFACT_ID, given);
@@ -525,16 +609,32 @@ public final class SearchRoutes {
     boolean includeWithdrawn = withdrawn(query, given);
     int limit = ArtifactRoutes.limit(query);
     String cursor = cursor(ArtifactRoutes.single(query, "cursor", ProblemCode.INVALID_CURSOR));
-    ProfilePage page;
+    return new ProfileQuery(
+        new ProfileFilter(purpose, definition, definitionDigest, includeWithdrawn),
+        given,
+        limit,
+        cursor);
+  }
+
+  /**
+   * One page of a profile search, as {@code GET /v1/profiles} reads it.
+   *
+   * @param query the checked request
+   * @return the page
+   * @throws ProblemException {@code INVALID_CURSOR}
+   */
+  public ProfilePage profiles(ProfileQuery query) {
     try {
-      page =
-          profiles.page(
-              new ProfileFilter(purpose, definition, definitionDigest, includeWithdrawn),
-              cursor,
-              limit);
+      return profiles.page(query.filter(), query.cursor(), query.limit());
     } catch (InvalidSearchCursorException e) {
       throw invalidCursor();
     }
+  }
+
+  private void listProfiles(Context ctx) {
+    ProfileQuery parsed = parseProfiles(QueryParameters.parse(ctx.queryString()));
+    ProfilePage page = profiles(parsed);
+    int limit = parsed.limit();
     ObjectNode body = JSON.createObjectNode();
     ArrayNode items = body.putArray("items");
     for (ProfileItem item : page.items()) {
@@ -556,7 +656,7 @@ public final class SearchRoutes {
     String next = page.next();
     if (next != null) {
       String url =
-          urls.url("/v1/profiles?" + query(given) + "limit=" + limit + "&cursor=")
+          urls.url("/v1/profiles?" + parsed.filterQuery() + "limit=" + limit + "&cursor=")
               + PublicUrls.encode(next);
       body.put("next", url);
       ctx.header("Link", "<" + url + ">; rel=\"next\"");

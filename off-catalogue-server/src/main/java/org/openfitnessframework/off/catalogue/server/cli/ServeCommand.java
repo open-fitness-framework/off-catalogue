@@ -25,11 +25,13 @@ import org.openfitnessframework.off.catalogue.issuer.IssuerDirectory;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
 import org.openfitnessframework.off.catalogue.metrics.CatalogueMetrics;
 import org.openfitnessframework.off.catalogue.publication.DocumentPublication;
+import org.openfitnessframework.off.catalogue.search.DefinitionSearch;
 import org.openfitnessframework.off.catalogue.search.ProfileSearch;
 import org.openfitnessframework.off.catalogue.search.ReportSearch;
 import org.openfitnessframework.off.catalogue.server.ArtifactRoutes;
 import org.openfitnessframework.off.catalogue.server.BuildInfo;
 import org.openfitnessframework.off.catalogue.server.CatalogueServer;
+import org.openfitnessframework.off.catalogue.server.DefinitionRoutes;
 import org.openfitnessframework.off.catalogue.server.HealthRoutes;
 import org.openfitnessframework.off.catalogue.server.HealthToken;
 import org.openfitnessframework.off.catalogue.server.IssuerRoutes;
@@ -41,9 +43,12 @@ import org.openfitnessframework.off.catalogue.server.ReportRoutes;
 import org.openfitnessframework.off.catalogue.server.SearchRoutes;
 import org.openfitnessframework.off.catalogue.server.UploadRoutes;
 import org.openfitnessframework.off.catalogue.server.WithdrawalRoutes;
+import org.openfitnessframework.off.catalogue.server.dcat.DcatView;
 import org.openfitnessframework.off.catalogue.server.logging.LogSettings;
 import org.openfitnessframework.off.catalogue.server.metrics.MetricsServer;
 import org.openfitnessframework.off.catalogue.server.metrics.ProcessMetrics;
+import org.openfitnessframework.off.catalogue.server.pages.OperatorSettings;
+import org.openfitnessframework.off.catalogue.server.pages.PageRoutes;
 import org.openfitnessframework.off.catalogue.server.upload.UploadSettings;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
 import org.openfitnessframework.off.catalogue.store.BlobStore;
@@ -87,6 +92,45 @@ final class ServeCommand implements Callable<Integer> {
           "Public base URL for the links the API hands out; root-relative links without it"
               + " (env OFC_PUBLIC_BASE_URL).")
   @Nullable String publicBaseUrl;
+
+  @Option(
+      names = "--operator-name",
+      paramLabel = "<name>",
+      defaultValue = "${env:OFC_OPERATOR_NAME}",
+      description =
+          "Operator of the deployment, shown in the page footer and the DCAT catalog; at most 200"
+              + " characters (env OFC_OPERATOR_NAME).")
+  @Nullable String operatorName;
+
+  @Option(
+      names = "--operator-url",
+      paramLabel = "<url>",
+      defaultValue = "${env:OFC_OPERATOR_URL}",
+      description = "Web site of the operator, an absolute http(s) URL (env OFC_OPERATOR_URL).")
+  @Nullable String operatorUrl;
+
+  @Option(
+      names = "--contact-email",
+      paramLabel = "<address>",
+      defaultValue = "${env:OFC_CONTACT_EMAIL}",
+      description = "Contact e-mail address of the operator (env OFC_CONTACT_EMAIL).")
+  @Nullable String contactEmail;
+
+  @Option(
+      names = "--legal-notice-url",
+      paramLabel = "<url>",
+      defaultValue = "${env:OFC_LEGAL_NOTICE_URL}",
+      description =
+          "Legal notice of the operator, an absolute http(s) URL (env OFC_LEGAL_NOTICE_URL).")
+  @Nullable String legalNoticeUrl;
+
+  @Option(
+      names = "--privacy-url",
+      paramLabel = "<url>",
+      defaultValue = "${env:OFC_PRIVACY_URL}",
+      description =
+          "Privacy statement of the operator, an absolute http(s) URL (env OFC_PRIVACY_URL).")
+  @Nullable String privacyUrl;
 
   @Option(
       names = "--health-token-file",
@@ -188,6 +232,13 @@ final class ServeCommand implements Callable<Integer> {
     } catch (IllegalArgumentException e) {
       throw new picocli.CommandLine.ParameterException(spec.commandLine(), e.getMessage());
     }
+    OperatorSettings operator;
+    try {
+      operator =
+          OperatorSettings.of(operatorName, operatorUrl, contactEmail, legalNoticeUrl, privacyUrl);
+    } catch (IllegalArgumentException e) {
+      throw new picocli.CommandLine.ParameterException(spec.commandLine(), e.getMessage());
+    }
     var databaseSettings = database.settings(spec);
     UploadSettings uploadSettings = upload.settings(spec);
     GatewayOptions.Gateway gatewaySetup = gateway.create(spec, Clock.systemUTC());
@@ -228,6 +279,10 @@ final class ServeCommand implements Callable<Integer> {
             gatewaySetup.authenticator());
     IssuerRoutes issuers = new IssuerRoutes(new IssuerDirectory(pool), urls);
     SearchRoutes search = new SearchRoutes(new ReportSearch(pool), new ProfileSearch(pool), urls);
+    DefinitionRoutes definitions = new DefinitionRoutes(new DefinitionSearch(pool), urls);
+    PageRoutes pages =
+        new PageRoutes(store, reportRecords, search, definitions, issuers, urls, operator);
+    DcatView dcat = new DcatView(urls.base(), operator);
     PublisherRoutes publisher = new PublisherRoutes(gatewaySetup.authenticator());
     UploadRoutes uploads =
         new UploadRoutes(store, artifacts, urls, gatewaySetup.authenticator(), uploadSettings);
@@ -251,7 +306,10 @@ final class ServeCommand implements Callable<Integer> {
               issuers.register(routes);
               publications.register(routes);
               search.register(routes);
+              definitions.register(routes);
               withdrawals.register(routes);
+              pages.register(routes);
+              dcat.register(routes);
             });
     Running running = new Running(app, pool, blobs, gatewaySetup, health, metrics);
     try {

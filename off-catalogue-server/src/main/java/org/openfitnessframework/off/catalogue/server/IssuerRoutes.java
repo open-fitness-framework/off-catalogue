@@ -49,8 +49,33 @@ public final class IssuerRoutes {
     routes.get("/v1/issuers", this::issuers);
   }
 
-  private void issuers(Context ctx) {
-    QueryParameters query = QueryParameters.parse(ctx.queryString());
+  /**
+   * The checked parameters of a directory request.
+   *
+   * @param filter the filter
+   * @param limit the page size
+   * @param cursor the cursor, or null for the first page
+   */
+  public record IssuerQuery(IssuerFilter filter, int limit, @Nullable String cursor) {
+
+    /**
+     * The filter as the start of a query string.
+     *
+     * @return {@code issuer=…&}, {@code prefix=…&} or empty
+     */
+    public String filterQuery() {
+      return IssuerRoutes.filterQuery(filter);
+    }
+  }
+
+  /**
+   * Checks the parameters of a directory request as {@code GET /v1/issuers} does.
+   *
+   * @param query the parameters
+   * @return the checked request
+   * @throws ProblemException with the problem code of the first refused value
+   */
+  public static IssuerQuery parse(QueryParameters query) {
     boolean hasIssuer = !query.all("issuer").isEmpty();
     boolean hasPrefix = !query.all("prefix").isEmpty();
     if (hasIssuer && hasPrefix) {
@@ -63,13 +88,30 @@ public final class IssuerRoutes {
     if (cursor != null && cursor.isEmpty()) {
       throw new ProblemException(ProblemCode.INVALID_CURSOR, "The cursor is invalid.");
     }
-    IssuerPage page;
+    return new IssuerQuery(filter, limit, cursor);
+  }
+
+  /**
+   * One page of the directory, as {@code GET /v1/issuers} reads it.
+   *
+   * @param query the checked request
+   * @return the page
+   * @throws ProblemException {@code INVALID_CURSOR} for a cursor of other filters
+   */
+  public IssuerPage page(IssuerQuery query) {
     try {
-      page = directory.page(filter, cursor, limit);
+      return directory.page(query.filter(), query.cursor(), query.limit());
     } catch (InvalidIssuerCursorException e) {
       throw new ProblemException(
           ProblemCode.INVALID_CURSOR, "The cursor is malformed or belongs to other filters.");
     }
+  }
+
+  private void issuers(Context ctx) {
+    IssuerQuery parsed = parse(QueryParameters.parse(ctx.queryString()));
+    IssuerFilter filter = parsed.filter();
+    int limit = parsed.limit();
+    IssuerPage page = page(parsed);
     ObjectNode body = JSON.createObjectNode();
     ArrayNode items = body.putArray("items");
     for (IssuerEntry entry : page.entries()) {

@@ -57,6 +57,43 @@ public final class QueryParameters {
     return values.getOrDefault(name, List.of());
   }
 
+  /**
+   * The parameters without empty values, as a page form sends them for fields left blank (PROJ-15):
+   * an empty field is no filter. Undecodable values stay, so that they are refused as in the API.
+   *
+   * @return the parameters without empty values
+   */
+  public QueryParameters withoutEmpty() {
+    Map<String, List<@Nullable String>> kept = new LinkedHashMap<>();
+    values.forEach((name, list) -> {
+      List<@Nullable String> nonEmpty = new ArrayList<>();
+      for (String value : list) {
+        if (value == null || !value.isEmpty()) {
+          nonEmpty.add(value);
+        }
+      }
+      if (!nonEmpty.isEmpty()) {
+        kept.put(name, nonEmpty);
+      }
+    });
+    return new QueryParameters(kept);
+  }
+
+  /**
+   * The first value of a parameter, for showing it again in a form.
+   *
+   * @param name the name
+   * @return the first decodable value, or null
+   */
+  public @Nullable String first(String name) {
+    for (String value : all(name)) {
+      if (value != null) {
+        return value;
+      }
+    }
+    return null;
+  }
+
   /** Decodes percent-encoding as UTF-8; null if malformed. */
   static @Nullable String decode(String raw) {
     if (raw.indexOf('%') < 0) {
