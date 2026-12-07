@@ -7,6 +7,10 @@ info:
     claims about validity, trust or fitness.
 
     This document is the contract: an endpoint that is not described here does not exist.
+
+    Every request may carry an `X-Request-Id` of 1 to 128 characters from `[A-Za-z0-9._-]`; it is
+    taken over, otherwise the catalogue generates one. Every response returns it in
+    `X-Request-Id`, and every log line of the request carries it as `requestId`.
   version: 0.1.0
   license:
     name: Apache License 2.0
