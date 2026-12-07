@@ -29,15 +29,31 @@ final class PlanGate {
     this.db = Objects.requireNonNull(db, "db");
   }
 
-  /** Switches the logging of every plan on or off (a configuration reload, no restart). */
-  void logging(boolean on) throws SQLException {
-    db.execute("ALTER SYSTEM SET auto_explain.log_min_duration = " + (on ? "0" : "-1"));
+  /**
+   * Switches the logging of every plan on or off (a configuration reload, no restart) and checks
+   * that the setting took effect: a value given on PostgreSQL's command line would override it.
+   */
+  void logging(boolean on) throws SQLException, PerfFailure {
+    String value = on ? "0" : "-1";
+    db.execute("ALTER SYSTEM SET auto_explain.log_min_duration = " + value);
     db.query("SELECT pg_reload_conf()");
     try {
       // The backends read the new configuration before their next statement
       Thread.sleep(1_000);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+    }
+    List<List<String>> rows =
+        db.query(
+            "SELECT setting, source FROM pg_settings"
+                + " WHERE name = 'auto_explain.log_min_duration'");
+    if (on && (rows.isEmpty() || !value.equals(rows.get(0).get(0)))) {
+      throw new PerfFailure(
+          "AC-6 plan gate",
+          "plan logging could not be switched on (auto_explain.log_min_duration: "
+              + (rows.isEmpty() ? "auto_explain not loaded" : rows.get(0))
+              + "); session_preload_libraries must load auto_explain and nothing may set"
+              + " auto_explain.log_min_duration on the command line");
     }
   }
 

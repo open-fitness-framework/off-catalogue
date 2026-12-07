@@ -27,11 +27,11 @@ services:
       - effective_io_concurrency=200
       - -c
       - max_connections=100
-      # Plan gate of the run (off until the measurements start)
+      # Plan gate of the run: auto_explain is loaded but off (its default) until the run switches it
+      # on with ALTER SYSTEM. Never set auto_explain.log_min_duration here: the command line would
+      # override ALTER SYSTEM and no plan would be logged.
       - -c
       - session_preload_libraries=auto_explain
-      - -c
-      - auto_explain.log_min_duration=-1
       - -c
       - auto_explain.log_format=json
       - -c
