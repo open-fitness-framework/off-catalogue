@@ -1,7 +1,7 @@
 {
   "language": "en",
   "install": "./mvnw -B -q -DskipTests install",
-  "preview": false,
+  "preview": "scripts/preview.sh",
   "checks": {
     "format": "./mvnw -B -q spotless:check",
     "lint": "./mvnw -B -q -DskipTests compile test-compile",
@@ -15,5 +15,5 @@
     "examples-sync": "python3 -B -m unittest discover -s scripts/examples/tests -t scripts/examples/tests",
     "compose-perf": "IMAGE=check docker compose -f deploy/compose.test.yml -f deploy/compose.perf.yml config -q"
   },
-  "e2e": "./mvnw -B -pl off-catalogue-e2e verify && deploy/examples/e2e.sh"
+  "e2e": "./mvnw -B -pl off-catalogue-e2e verify && scripts/pages/check.sh && deploy/examples/e2e.sh"
 }

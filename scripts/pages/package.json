@@ -1,0 +1,18 @@
+{
+  "name": "ofc-pages-check",
+  "private": true,
+  "description": "PROJ-15 AC-6: WCAG 2.2 A/AA (axe-core) and HTML (Nu checker) check of the OFC pages, light and dark, plus keyboard focus.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright-core": "1.65.0",
+    "vnu-jar": "26.11.28"
+  }
+}
