@@ -39,6 +39,12 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <!-- The vendored specification examples, signed at test time (PROJ-11) -->
+    <dependency>
+      <groupId>org.open-fitness-framework</groupId>
+      <artifactId>off-catalogue-examples</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>

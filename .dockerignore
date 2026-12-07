@@ -11,3 +11,4 @@ features
 **/target
 .idea
 .vscode
+vendor

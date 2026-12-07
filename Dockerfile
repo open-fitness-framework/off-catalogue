@@ -9,6 +9,7 @@ COPY .mvn/ .mvn/
 COPY mvnw pom.xml .java-version LICENSE ./
 COPY off-catalogue-core/ off-catalogue-core/
 COPY off-catalogue-server/ off-catalogue-server/
+COPY off-catalogue-examples/pom.xml off-catalogue-examples/pom.xml
 COPY off-catalogue-e2e/pom.xml off-catalogue-e2e/pom.xml
 # Tests and quality gates run in CI before the image is built; here only compile and package
 RUN --mount=type=cache,target=/root/.m2 \
