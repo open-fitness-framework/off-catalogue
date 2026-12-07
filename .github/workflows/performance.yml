@@ -1,0 +1,113 @@
+# .github/workflows/performance.yml: the performance run at 1 million reports (PROJ-10).
+# Project-owned, like ci.yml and release.yml. The run itself is project code (off-catalogue-e2e,
+# PerformanceRunIT, Maven profile "performance"); this workflow only starts it and publishes its
+# results. The same run starts locally with Docker (docs/operations.md, "Performance run").
+#
+# - Manual start on any branch (Actions → performance → Run workflow → branch): builds the image
+#   from that branch.
+# - Called by release.yml in every release and every manually started dry run, with the image that
+#   will be published (OCI archive of the "image" job, pulled by its digest), before the approval.
+#   Pull requests never run it.
+#
+# The run checks the query plans (hard gate), the four p95 budgets of the PRD (above twice the
+# budget fails, between one and two times passes as "over budget"), errors and the 512 MB limit
+# under 16 clients, and the idle RSS (≤ 256 MB) after start and after load. The summary table is the
+# workflow summary; summary.json is kept for 90 days.
+name: performance
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      image-artifact:
+        description: Name of the workflow artifact with the tested image (off-catalogue-oci.tar, digest)
+        type: string
+        required: true
+      digest:
+        description: Digest of the image (sha256:...)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  performance:
+    name: Performance at 1M reports
+    runs-on: ubuntu-latest
+    # The run (seeding, measurements, memory checks) takes at most about 45 minutes; setup on top
+    timeout-minutes: 60
+    env:
+      IMAGE_ARTIFACT: ${{ inputs.image-artifact }}
+      IMAGE_DIGEST: ${{ inputs.digest }}
+    # A registry that lives only in this job: a given image is loaded into it unchanged and pulled
+    # by its digest, so that exactly the tested image is measured
+    services:
+      registry:
+        image: registry:3.1.3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+        ports:
+          - 5000:5000
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The 1M data set needs about 25 GB in PostgreSQL; the runner's preinstalled SDKs make room
+      - name: Free disk space for the data set
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
+          docker image prune -af >/dev/null
+          df -h /
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Maven build of the run
+        run: ./mvnw -B -q -DskipTests install
+
+      - name: Download the tested image (release)
+        if: ${{ inputs.image-artifact != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.image-artifact }}
+          path: image
+
+      - name: Load the tested image by its digest (release)
+        if: ${{ inputs.image-artifact != '' }}
+        run: |
+          [ "$(cat image/digest)" = "$IMAGE_DIGEST" ] || { echo "::error::the image archive is not the tested image $IMAGE_DIGEST"; exit 1; }
+          command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+          skopeo copy --all --preserve-digests --dest-tls-verify=false \
+            "oci-archive:image/off-catalogue-oci.tar:off-catalogue" "docker://localhost:5000/off-catalogue@$IMAGE_DIGEST"
+          rm -rf image
+          echo "PERF_IMAGE=localhost:5000/off-catalogue@$IMAGE_DIGEST" >>"$GITHUB_ENV"
+
+      - name: Performance run (builds the image from this branch unless the release gave one)
+        run: ./mvnw -B -Pperformance -pl off-catalogue-e2e -DskipTests verify
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f off-catalogue-e2e/target/perf/summary.md ]; then
+            cat off-catalogue-e2e/target/perf/summary.md >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Performance run: no summary was written (see the log)" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the results (90 days)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            off-catalogue-e2e/target/perf/summary.json
+            off-catalogue-e2e/target/perf/summary.md
+          if-no-files-found: warn
+          retention-days: 90

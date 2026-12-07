@@ -1,0 +1,50 @@
+# deploy/compose.perf.yml: overlay of deploy/compose.test.yml for the performance run (PROJ-10).
+#   docker compose -f deploy/compose.test.yml -f deploy/compose.perf.yml ...
+# Started by the run itself (off-catalogue-e2e, PerformanceRunIT); see docs/operations.md,
+# "Performance run". Everything else, including the OFC's 512 MB limit, is the test environment.
+#
+# PostgreSQL runs with the settings docs/operations.md recommends to the combined deployment as its
+# minimum (section 8, "PostgreSQL settings"); the budgets of the PRD hold under them. Plan logging
+# (auto_explain, part of PostgreSQL) is loaded but off; the run switches it on for the measurements
+# only (AC-6) and reads the JSON log from the data directory.
+
+services:
+  db:
+    command:
+      - postgres
+      # Recommended minimum settings (docs/operations.md, section 8)
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - max_connections=100
+      # Plan gate of the run (off until the measurements start)
+      - -c
+      - session_preload_libraries=auto_explain
+      - -c
+      - auto_explain.log_min_duration=-1
+      - -c
+      - auto_explain.log_format=json
+      - -c
+      - logging_collector=on
+      - -c
+      - log_destination=jsonlog
+      - -c
+      - log_directory=log
+      - -c
+      - log_filename=postgresql.log
+      - -c
+      - log_rotation_size=0
+      - -c
+      - log_rotation_age=0
+    # Parallel index builds and parallel queries need more than Docker's default 64 MB of /dev/shm
+    shm_size: 1g

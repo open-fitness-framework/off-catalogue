@@ -12,7 +12,8 @@
     "dockerfile": "hadolint --failure-threshold error Dockerfile",
     "compose-test": "IMAGE=check docker compose -f deploy/compose.test.yml config -q",
     "compose-examples": "IMAGE=check docker compose -f deploy/compose.examples.yml config -q",
-    "examples-sync": "python3 -B -m unittest discover -s scripts/examples/tests -t scripts/examples/tests"
+    "examples-sync": "python3 -B -m unittest discover -s scripts/examples/tests -t scripts/examples/tests",
+    "compose-perf": "IMAGE=check docker compose -f deploy/compose.test.yml -f deploy/compose.perf.yml config -q"
   },
   "e2e": "./mvnw -B -pl off-catalogue-e2e verify && deploy/examples/e2e.sh"
 }
