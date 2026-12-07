@@ -31,6 +31,7 @@
   <modules>
     <module>off-catalogue-core</module>
     <module>off-catalogue-server</module>
+    <module>off-catalogue-examples</module>
     <module>off-catalogue-e2e</module>
   </modules>
 
@@ -263,6 +264,11 @@
       <dependency>
         <groupId>org.open-fitness-framework</groupId>
         <artifactId>off-catalogue-server</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.open-fitness-framework</groupId>
+        <artifactId>off-catalogue-examples</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

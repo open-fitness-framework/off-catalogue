@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.open-fitness-framework</groupId>
+    <artifactId>off-catalogue-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>off-catalogue-examples</artifactId>
+
+  <name>OFF Catalogue examples</name>
+  <description>The example environment's helper (PROJ-11): reads the vendored specification examples, signs their reports at load time (RFC 6979), serves the example issuers' JWKS, plays a test gateway and loads everything through the OFC's API. JDK only, so that deploy/compose.examples.yml compiles it with javac at start. Test code: never in the OFC image, not published.</description>
+
+  <properties>
+    <coverage.line.minimum>0.80</coverage.line.minimum>
+    <coverage.branch.minimum>0.70</coverage.branch.minimum>
+  </properties>
+
+  <!-- No compile or runtime dependencies: the sources must compile with the JDK alone -->
+  <dependencies>
+    <dependency>
+      <groupId>org.open-fitness-framework</groupId>
+      <artifactId>off-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>
