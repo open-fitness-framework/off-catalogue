@@ -1,0 +1,237 @@
+# deploy/compose.examples.yml: the example environment (PROJ-11). An OFC that holds the core worked
+# examples of the OFF specification (Appendix A, INSPIRE road network, tree-vitality orthoimagery),
+# for the OVA's tests, demos and this repository's E2E checks. FOR TESTING ONLY: its keys and its
+# gateway are test material, and it must never hold real data.
+#
+#   IMAGE=ghcr.io/open-fitness-framework/off-catalogue:X.Y.Z \
+#     docker compose -f deploy/compose.examples.yml up -d
+#
+# The OFC answers on http://localhost:${OFC_EXAMPLES_PORT:-8080} once the one-off "loader" has
+# exited 0 (docker compose -f deploy/compose.examples.yml logs loader). Running the loader again
+# is safe: docker compose -f deploy/compose.examples.yml run --rm loader
+#
+# What runs here:
+# - db, s3, s3-bucket, migrate: as in the test environment (compose.test.yml), no ports published;
+# - examples-tls: a throwaway test CA and a TLS certificate for the six example issuer hosts
+#   (deploy/test-tls.sh), generated at every start into a volume, never committed;
+# - issuer-host: serves each example issuer's JWKS (public part of the TEST-ONLY key the
+#   specification publishes) at its issuer URI over HTTPS; the issuer host names are its aliases;
+# - gateway: a test gateway whose ES256 key is generated at start; tokens for the loader on the
+#   internal network only;
+# - ofc: the OFC image under test, trusting the test CA and allowing the example hosts;
+# - loader: signs the example reports (RFC 6979, digests as pinned) and publishes the 12
+#   definitions and 3 profiles and ingests the 7 reports through the OFC's API.
+# issuer-host, gateway and loader are this repository's test code (off-catalogue-examples, JDK
+# only), compiled with javac when they start; nothing of them goes into the OFC image.
+
+name: ofc-examples
+
+configs:
+  # Recognisable TEST-ONLY values, as in compose.test.yml; mounted as files (…_FILE convention)
+  test-db-password:
+    content: test-only-db-password
+  test-s3-secret-key:
+    content: test-only-minio-password
+
+volumes:
+  # TLS material of the test CA and the health token, generated at every start
+  examples-tls:
+
+x-helper: &helper
+  # The JDK the image build uses, pinned by digest
+  image: eclipse-temurin:21-jdk-noble@sha256:43151467884a80872f6b3683c08969a8d07188ce3d0c357da52bb7e931c350c1
+  entrypoint:
+    - /bin/sh
+    - -c
+    - >-
+      javac -nowarn -d /tmp/classes $$(find /helper/src -name '*.java')
+      && exec java -XX:MaxRAMPercentage=50 -cp /tmp/classes "$$0"
+
+x-helper-volumes:
+  - &helper-src ../off-catalogue-examples/src/main/java:/helper/src:ro
+  - &helper-examples ../vendor/off-specification/examples:/examples:ro
+
+services:
+  db:
+    extends:
+      file: compose.test.yml
+      service: db
+    ports: !reset []
+
+  s3:
+    extends:
+      file: compose.test.yml
+      service: s3
+    ports: !reset []
+
+  s3-bucket:
+    extends:
+      file: compose.test.yml
+      service: s3-bucket
+    depends_on:
+      s3:
+        condition: service_healthy
+
+  migrate:
+    extends:
+      file: compose.test.yml
+      service: migrate
+    depends_on:
+      db:
+        condition: service_healthy
+
+  examples-tls:
+    # One-off: the throwaway test CA (its key deleted after signing) and the TLS key and
+    # certificate of the issuer host for the six example issuer hosts
+    image: ${IMAGE:?set IMAGE to the OFC image, e.g. ghcr.io/open-fitness-framework/off-catalogue:X.Y.Z}
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/test-tls/test-tls.sh", "/tls"]
+    environment:
+      TEST_TLS_HOSTS: validator.example,geoqa.example,netqa.example,geodata.example,orbitview.example,frsl.example
+    volumes:
+      - ./test-tls.sh:/test-tls/test-tls.sh:ro
+      - examples-tls:/tls
+
+  examples-health-token:
+    # One-off: a random health token for /health, generated at every start, never committed
+    image: ${IMAGE}
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        umask 022
+        && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > /tls/health-token
+        && echo "examples-health-token: written"
+    volumes:
+      - examples-tls:/tls
+
+  issuer-host:
+    <<: *helper
+    command: ["org.openfitnessframework.off.catalogue.examples.IssuerHost"]
+    environment:
+      OFC_EXAMPLES_DIR: /examples
+      ISSUER_HOST_PORT: "443"
+      ISSUER_HOST_KEYSTORE: /tls/issuer.p12
+    volumes:
+      - *helper-src
+      - *helper-examples
+      - examples-tls:/tls:ro
+    networks:
+      default:
+        # The host names of the example issuer URIs (kept equal to the examples by a test)
+        aliases:
+          - validator.example
+          - geoqa.example
+          - netqa.example
+          - geodata.example
+          - orbitview.example
+          - frsl.example
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/443"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    depends_on:
+      examples-tls:
+        condition: service_completed_successfully
+
+  gateway:
+    <<: *helper
+    command: ["org.openfitnessframework.off.catalogue.examples.Gateway"]
+    environment:
+      GATEWAY_PORT: "8099"
+      GATEWAY_ISSUER: https://gateway.examples.test/
+      GATEWAY_AUDIENCE: off-catalogue-examples
+    volumes:
+      - *helper-src
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8099"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  ofc:
+    image: ${IMAGE}
+    command: ["ofc", "serve"]
+    environment:
+      OFC_DATABASE_URL: jdbc:postgresql://db:5432/ofc
+      OFC_DATABASE_USER: ofc
+      OFC_DATABASE_PASSWORD_FILE: /run/test-config/db-password
+      OFC_BLOB_STORE: s3
+      OFC_S3_ENDPOINT: http://s3:9000
+      OFC_S3_REGION: us-east-1
+      OFC_S3_BUCKET: ofc-test
+      OFC_S3_PATH_STYLE: "true"
+      OFC_S3_ACCESS_KEY_ID: ofc-test
+      OFC_S3_SECRET_ACCESS_KEY_FILE: /run/test-config/s3-secret-key
+      PORT: "8080"
+      # The test gateway of this environment; its JWKS over plain http on the internal network
+      OFC_GATEWAY_ISSUER: https://gateway.examples.test/
+      OFC_GATEWAY_AUDIENCE: off-catalogue-examples
+      OFC_GATEWAY_JWKS_URL: http://gateway:8099/jwks.json
+      OFC_GATEWAY_PUBLISHER_LABEL_CLAIM: org_name
+      # The gateway and the example issuer hosts resolve to private addresses of this network
+      OFC_FETCH_ALLOWED_HOSTS: gateway,validator.example,geoqa.example,netqa.example,geodata.example,orbitview.example,frsl.example
+      # The throwaway test CA of the examples-tls step
+      OFC_FETCH_CA_FILE: /run/test-tls/ca.pem
+      HEALTH_TOKEN_FILE: /run/test-tls/health-token
+    volumes:
+      - examples-tls:/run/test-tls:ro
+    configs:
+      - source: test-db-password
+        target: /run/test-config/db-password
+        mode: 0444
+      - source: test-s3-secret-key
+        target: /run/test-config/s3-secret-key
+        mode: 0444
+    mem_limit: 512m
+    ports:
+      # EC-8: another host port with OFC_EXAMPLES_PORT
+      - "${OFC_EXAMPLES_PORT:-8080}:8080"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          && printf 'GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          && head -n 1 <&3 | grep -q ' 200 '
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3-bucket:
+        condition: service_completed_successfully
+      examples-tls:
+        condition: service_completed_successfully
+      examples-health-token:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_healthy
+
+  loader:
+    # One-off: publishes the examples through the API, then exits (0 when everything was accepted)
+    <<: *helper
+    command: ["org.openfitnessframework.off.catalogue.examples.Loader"]
+    restart: "no"
+    environment:
+      OFC_URL: http://ofc:8080
+      OFC_GATEWAY_TOKEN_URL: http://gateway:8099/token
+      OFC_EXAMPLES_DIR: /examples
+      OFC_LOADER_TIMEOUT: ${OFC_LOADER_TIMEOUT:-120}
+      # "unchanged": every answer must be an identical re-submission (200); used by CI (AC-6)
+      OFC_LOADER_EXPECT: ${OFC_LOADER_EXPECT:-}
+    volumes:
+      - *helper-src
+      - *helper-examples
+    depends_on:
+      ofc:
+        condition: service_healthy
+      issuer-host:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
