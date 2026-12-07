@@ -153,6 +153,7 @@ public final class ReportRoutes {
                 ProblemCode.REPORT_ID_NOT_ACCEPTED,
                 "The credential id must be an absolute URI of at most 2048 characters.");
         case TOO_LARGE -> tooLarge();
+        case ARTIFACT_DELETED -> UploadRoutes.deleted(e);
         // Report ids have no owner, and the ingest sets type and media type itself
         case ID_OWNED_BY_ANOTHER_PUBLISHER,
             ID_WITHOUT_OWNER,

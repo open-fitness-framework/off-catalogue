@@ -212,6 +212,7 @@ public final class PublicationRoutes {
       case UNRESOLVED_DEFINITION -> ProblemCode.UNRESOLVED_DEFINITION;
       case VERSION_TOO_LONG -> ProblemCode.VERSION_TOO_LONG;
       case ID_NOT_ACCEPTED -> ProblemCode.ID_NOT_ACCEPTED;
+      case DEFINITION_WITHDRAWN -> ProblemCode.DEFINITION_WITHDRAWN;
     };
   }
 
@@ -224,6 +225,8 @@ public final class PublicationRoutes {
           "A requirement pins a definition the catalogue does not hold with that id and digest.";
       case VERSION_TOO_LONG -> "The version must have at most 255 characters.";
       case ID_NOT_ACCEPTED -> "The id must be an absolute URI of at most 2048 characters.";
+      case DEFINITION_WITHDRAWN ->
+          "A requirement pins a definition its publisher has withdrawn; see the violations.";
     };
   }
 

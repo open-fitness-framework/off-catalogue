@@ -34,6 +34,8 @@ public enum ProblemCode {
   INVALID_DIGEST_KIND(400),
   /** A {@code parameters} filter that is not a JSON object, or given twice. */
   INVALID_PARAMETERS(400),
+  /** A {@code withdrawn} other than {@code exclude} or {@code include}, or given twice. */
+  INVALID_WITHDRAWN(400),
   /** A report search body that breaks the rules; see {@code violations}. */
   INVALID_SEARCH(400),
   /** A {@code Content-Digest} header that is not a valid RFC 9530 dictionary. */
@@ -48,10 +50,20 @@ public enum ProblemCode {
   ID_OWNED_BY_ANOTHER_PUBLISHER(403),
   /** The id was stored before ownership existed and has no owner yet. */
   ID_WITHOUT_OWNER(403),
+  /**
+   * Only the publisher who first stored a report or evidence, or the owner of every id of another
+   * artifact, may withdraw or reinstate it.
+   */
+  WITHDRAWAL_NOT_PERMITTED(403),
   /** The catalogue does not hold the artifact (or the id + digest pair). */
   ARTIFACT_NOT_FOUND(404),
   /** The catalogue holds no profile with the given id and digest. */
   PROFILE_NOT_FOUND(404),
+  /**
+   * The digest was deleted for a legal reason: {@code 410} when reading, {@code 409} when its bytes
+   * are stored again; with {@code deletedAt} and {@code reason}.
+   */
+  ARTIFACT_DELETED(410),
   /** The id already holds digests of another artifact type. */
   CONFLICTING_ID_TYPE(409),
   /** The digest is already held with another artifact type or media type. */
@@ -82,6 +94,8 @@ public enum ProblemCode {
   INVALID_PROFILE(422),
   /** A requirement pins a definition the catalogue does not hold with that id and digest. */
   UNRESOLVED_DEFINITION(422),
+  /** A requirement of a new profile pins a definition its publisher has withdrawn. */
+  DEFINITION_WITHDRAWN(422),
   /** A profile or definition {@code version} longer than 255 characters. */
   VERSION_TOO_LONG(422),
   /** A profile or definition {@code id} longer than 2048 characters or not RFC 3986. */

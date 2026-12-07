@@ -49,6 +49,7 @@ class OpenApiDocumentTest {
             "/artifacts/sha256/{hex}",
             "/v1/artifacts/resolve",
             "/v1/artifacts/sha256/{hex}",
+            "/v1/artifacts/sha256/{hex}/withdrawal",
             "/v1/reports",
             "/v1/reports/search",
             "/v1/artifacts",
@@ -78,6 +79,10 @@ class OpenApiDocumentTest {
     assertThat(tree.at("/paths/~1v1~1artifacts/post/security/0").has("gatewayToken")).isTrue();
     assertThat(tree.at("/paths/~1v1~1definitions/post/security/0").has("gatewayToken")).isTrue();
     assertThat(tree.at("/paths/~1v1~1profiles/post/security/0").has("gatewayToken")).isTrue();
+    // PROJ-12: withdrawal and reinstatement need the gateway token
+    String withdrawal = "/paths/~1v1~1artifacts~1sha256~1{hex}~1withdrawal";
+    assertThat(tree.at(withdrawal + "/put/security/0").has("gatewayToken")).isTrue();
+    assertThat(tree.at(withdrawal + "/delete/security/0").has("gatewayToken")).isTrue();
     // /health has its own token, not the gateway's
     assertThat(tree.at("/components/securitySchemes/healthToken/scheme").asString())
         .isEqualTo("bearer");

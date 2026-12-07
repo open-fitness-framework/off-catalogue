@@ -21,6 +21,7 @@ import picocli.CommandLine.Spec;
       MigrateCommand.class,
       OwnershipCommand.class,
       PublisherCommand.class,
+      ArtifactCommand.class,
       VersionCommand.class
     })
 public final class Ofc implements Runnable {

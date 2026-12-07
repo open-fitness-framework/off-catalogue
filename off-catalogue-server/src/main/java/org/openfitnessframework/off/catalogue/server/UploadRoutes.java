@@ -27,6 +27,7 @@ import org.openfitnessframework.off.catalogue.store.BlobStoreUnavailableExceptio
 import org.openfitnessframework.off.catalogue.store.StoreRejectedException;
 import org.openfitnessframework.off.catalogue.store.StoreRequest;
 import org.openfitnessframework.off.catalogue.store.StoreResult;
+import org.openfitnessframework.off.catalogue.store.Tombstone;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
@@ -271,6 +272,15 @@ public final class UploadRoutes {
     return Collections.list(ctx.req().getHeaders(name));
   }
 
+  /** PROJ-12 AC-16: the bytes of a deleted digest, whatever id or type the request names. */
+  static ProblemException deleted(StoreRejectedException e) {
+    Tombstone tombstone = e.tombstone();
+    if (tombstone == null) {
+      throw new IllegalStateException("ARTIFACT_DELETED without a tombstone");
+    }
+    return Problems.deleted(tombstone, 409);
+  }
+
   private static ProblemException tooLarge(ArtifactType type, long limit) {
     return new ProblemException(
         ProblemCode.UPLOAD_TOO_LARGE,
@@ -279,6 +289,7 @@ public final class UploadRoutes {
 
   static ProblemException refused(StoreRejectedException e) {
     return switch (e.reason()) {
+      case ARTIFACT_DELETED -> deleted(e);
       case ID_OWNED_BY_ANOTHER_PUBLISHER ->
           new ProblemException(
               ProblemCode.ID_OWNED_BY_ANOTHER_PUBLISHER, "The id belongs to another publisher.");

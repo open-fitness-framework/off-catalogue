@@ -40,6 +40,7 @@ import org.openfitnessframework.off.catalogue.server.PublisherRoutes;
 import org.openfitnessframework.off.catalogue.server.ReportRoutes;
 import org.openfitnessframework.off.catalogue.server.SearchRoutes;
 import org.openfitnessframework.off.catalogue.server.UploadRoutes;
+import org.openfitnessframework.off.catalogue.server.WithdrawalRoutes;
 import org.openfitnessframework.off.catalogue.server.logging.LogSettings;
 import org.openfitnessframework.off.catalogue.server.metrics.MetricsServer;
 import org.openfitnessframework.off.catalogue.server.metrics.ProcessMetrics;
@@ -47,6 +48,7 @@ import org.openfitnessframework.off.catalogue.server.upload.UploadSettings;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
 import org.openfitnessframework.off.catalogue.store.BlobStore;
 import org.openfitnessframework.off.catalogue.store.MeteredBlobStore;
+import org.openfitnessframework.off.catalogue.store.Withdrawals;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine.Command;
@@ -232,6 +234,9 @@ final class ServeCommand implements Callable<Integer> {
     PublicationRoutes publications =
         new PublicationRoutes(
             new DocumentPublication(store), store, artifacts, urls, gatewaySetup.authenticator());
+    WithdrawalRoutes withdrawals =
+        new WithdrawalRoutes(
+            new Withdrawals(pool, Clock.systemUTC()), artifacts, gatewaySetup.authenticator());
     Javalin app =
         CatalogueServer.create(
             host,
@@ -246,6 +251,7 @@ final class ServeCommand implements Callable<Integer> {
               issuers.register(routes);
               publications.register(routes);
               search.register(routes);
+              withdrawals.register(routes);
             });
     Running running = new Running(app, pool, blobs, gatewaySetup, health, metrics);
     try {

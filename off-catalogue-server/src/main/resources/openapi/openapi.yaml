@@ -44,6 +44,14 @@ tags:
       requirements or a list of statements; profiles by purpose and definition. Results are
       candidates for an evaluation, not admitted evidence: the catalogue never filters on
       outcomes, ranks or judges, and negative reports are always returned.
+  - name: withdrawal
+    description: |
+      Publishers withdraw a digest they published from search, and undo it. A withdrawal only
+      hides the digest from the search lists (`withdrawn=include` still lists it) and keeps new
+      profiles from pinning a withdrawn definition. It is **not a revocation** (OFF §10): it
+      changes no evaluation, and pinned retrieval keeps working so that decisions stay
+      reproducible. Legal deletion is an operator command, not an endpoint; a deleted digest
+      answers `410 ARTIFACT_DELETED` with its deletion time and reason category.
   - name: publishers
     description: |
       Publishers check their gateway token before they publish. This is the one `GET` endpoint
@@ -205,7 +213,8 @@ paths:
       description: |
         Streams the stored bytes exactly as received, with the stored media type. The URL is
         permanent. `Range` requests are not supported: the header is ignored and the full body
-        is sent. The OFC never compresses the bytes.
+        is sent. The OFC never compresses the bytes. A withdrawn digest is served as before; a
+        digest deleted for a legal reason answers `410`, never bytes.
       parameters:
         - $ref: "#/components/parameters/IfNoneMatch"
       responses:
@@ -217,6 +226,8 @@ paths:
           $ref: "#/components/responses/InvalidDigest"
         "404":
           $ref: "#/components/responses/ArtifactNotFound"
+        "410":
+          $ref: "#/components/responses/ArtifactDeleted"
         "500":
           $ref: "#/components/responses/BytesMissingOrInternal"
         "503":
@@ -237,6 +248,8 @@ paths:
           $ref: "#/components/responses/InvalidDigest"
         "404":
           $ref: "#/components/responses/ArtifactNotFound"
+        "410":
+          $ref: "#/components/responses/ArtifactDeleted"
         "500":
           $ref: "#/components/responses/BytesMissingOrInternal"
         "503":
@@ -249,7 +262,8 @@ paths:
       description: |
         Answers `308` to the byte URL when the catalogue holds the digest under exactly this id
         (compared as an exact string, without normalisation). Otherwise `404`, never another
-        version. Evidence has no id and is never resolved here.
+        version. Evidence has no id and is never resolved here. A digest deleted for a legal
+        reason answers `410` under any id.
       parameters:
         - $ref: "#/components/parameters/QueryId"
         - name: digest
@@ -287,6 +301,8 @@ paths:
                         enum: [MISSING_PARAMETER, INVALID_ARTIFACT_ID, INVALID_DIGEST]
         "404":
           $ref: "#/components/responses/ArtifactNotFound"
+        "410":
+          $ref: "#/components/responses/ArtifactDeleted"
         "500":
           $ref: "#/components/responses/InternalError"
   /v1/artifacts/sha256/{hex}:
@@ -300,7 +316,9 @@ paths:
         What a digest is: size, media type, artifact type, when it was first stored, the ids it
         is held under (sorted, at most 100) and the byte URL. A published definition has a
         `definition` object, a published profile a `profile` object (id, version, name and kind
-        or purpose); other artifact types have neither.
+        or purpose); other artifact types have neither. A digest withdrawn from search by its
+        publisher has `withdrawnAt`; it is served as before. A digest deleted for a legal reason
+        answers `410` with the deletion time and reason category.
       responses:
         "200":
           description: The metadata.
@@ -312,8 +330,88 @@ paths:
           $ref: "#/components/responses/InvalidDigest"
         "404":
           $ref: "#/components/responses/ArtifactNotFound"
+        "410":
+          $ref: "#/components/responses/ArtifactDeleted"
         "500":
           $ref: "#/components/responses/InternalError"
+  /v1/artifacts/sha256/{hex}/withdrawal:
+    parameters:
+      - $ref: "#/components/parameters/PathDigest"
+    put:
+      operationId: withdrawArtifact
+      tags: [withdrawal]
+      summary: Withdraw a digest from search
+      description: |
+        Hides the digest from `GET /v1/reports`, `POST /v1/reports/search` and `GET /v1/profiles`
+        (unless `withdrawn=include`) and refuses new profiles that pin it as a definition
+        (`422 DEFINITION_WITHDRAWN`). Nothing else changes: bytes, metadata, resolution and the
+        versions list keep working, now with `withdrawnAt`; the issuer directory, equivocation
+        and the `profile` filter are unchanged. A withdrawal is **not a revocation** and changes
+        no evaluation; it carries no reason or note.
+
+        Who may: for `report` and `evidence` the publisher who first stored the digest; for every
+        other type a publisher who owns every id the digest is held under. Repeating the request
+        changes nothing and keeps the first `withdrawnAt`. Storing the same bytes again does not
+        undo it.
+      security:
+        - gatewayToken: []
+      responses:
+        "200":
+          description: The digest is withdrawn; the metadata, with `withdrawnAt`.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/PrivateNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactMetadata"
+        "400":
+          $ref: "#/components/responses/InvalidDigest"
+        "401":
+          $ref: "#/components/responses/AuthenticationFailed"
+        "403":
+          $ref: "#/components/responses/WithdrawalForbidden"
+        "404":
+          $ref: "#/components/responses/ArtifactNotFound"
+        "410":
+          $ref: "#/components/responses/ArtifactDeleted"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/GatewayUnavailable"
+    delete:
+      operationId: reinstateArtifact
+      tags: [withdrawal]
+      summary: Undo the withdrawal of a digest
+      description: |
+        The digest is listed in search again. Who may: as for `PUT`. For a digest that is not
+        withdrawn, nothing changes.
+      security:
+        - gatewayToken: []
+      responses:
+        "200":
+          description: The digest is not withdrawn; the metadata, without `withdrawnAt`.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/PrivateNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactMetadata"
+        "400":
+          $ref: "#/components/responses/InvalidDigest"
+        "401":
+          $ref: "#/components/responses/AuthenticationFailed"
+        "403":
+          $ref: "#/components/responses/WithdrawalForbidden"
+        "404":
+          $ref: "#/components/responses/ArtifactNotFound"
+        "410":
+          $ref: "#/components/responses/ArtifactDeleted"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/GatewayUnavailable"
   /v1/artifacts:
     get:
       operationId: listArtifactVersions
@@ -322,7 +420,8 @@ paths:
       description: |
         The refs the catalogue holds for exactly this id, oldest first (`storedAt`, then
         digest), in keyset pages. An id the catalogue does not hold gives an empty list. Refs of
-        profiles and definitions carry their `version`; refs of other types have none.
+        profiles and definitions carry their `version`; refs of other types have none. A ref of
+        a withdrawn digest stays in the list and has `withdrawnAt`; a deleted digest leaves it.
       parameters:
         - $ref: "#/components/parameters/QueryId"
         - name: limit
@@ -578,7 +677,7 @@ paths:
                       status:
                         const: 409
                       code:
-                        enum: [CONFLICTING_ID_TYPE, CONFLICTING_DIGEST]
+                        enum: [CONFLICTING_ID_TYPE, CONFLICTING_DIGEST, ARTIFACT_DELETED]
         "413":
           description: |
             `UPLOAD_TOO_LARGE`: `Content-Length` announces more than the type's size limit (answered
@@ -679,6 +778,11 @@ paths:
         exactly. A statement matches as in off-core's evaluation (OFF §10.3): equal definition
         `id` and digest, and `parameters` equal after JCS (key order and whitespace do not
         matter). No match gives `200` with an empty list.
+
+        Reports withdrawn from search by their publisher are not listed unless
+        `withdrawn=include`; then they are listed like any other, with `withdrawnAt`. A
+        withdrawal is not a revocation and changes no evaluation. A `profile` that is withdrawn
+        still works as a filter; one deleted for a legal reason answers `410`.
       parameters:
         - name: assetId
           in: query
@@ -766,6 +870,7 @@ paths:
             minimum: 1
             maximum: 1000
             default: 100
+        - $ref: "#/components/parameters/Withdrawn"
         - name: cursor
           in: query
           required: false
@@ -794,8 +899,9 @@ paths:
             lowercase hex characters, or repeated), `INVALID_DIGEST_KIND`, `INVALID_PARAMETERS`
             (not a JSON object), `MISSING_PARAMETER` (`digestKind` without `digest`, `parameters`
             or `definitionDigest` without `definition`, `profile` without `profileDigest` or the
-            reverse), `INVALID_LIMIT`, `INVALID_CURSOR` (repeated, malformed or made for other
-            filters).
+            reverse), `INVALID_WITHDRAWN` (not `exclude` or `include`, or repeated),
+            `INVALID_LIMIT`, `INVALID_CURSOR` (repeated, malformed or made for other filters,
+            including another `withdrawn` value).
           headers:
             Cache-Control:
               $ref: "#/components/headers/ProblemNoStore"
@@ -808,7 +914,7 @@ paths:
                       status:
                         const: 400
                       code:
-                        enum: [INVALID_FILTER, INVALID_ISSUER, INVALID_ARTIFACT_ID, INVALID_DIGEST, INVALID_DIGEST_KIND, INVALID_PARAMETERS, MISSING_PARAMETER, INVALID_LIMIT, INVALID_CURSOR]
+                        enum: [INVALID_FILTER, INVALID_ISSUER, INVALID_ARTIFACT_ID, INVALID_DIGEST, INVALID_DIGEST_KIND, INVALID_PARAMETERS, MISSING_PARAMETER, INVALID_WITHDRAWN, INVALID_LIMIT, INVALID_CURSOR]
         "404":
           description: "`PROFILE_NOT_FOUND`: the catalogue holds no profile with this `profile` and `profileDigest`."
           headers:
@@ -824,6 +930,8 @@ paths:
                         const: 404
                       code:
                         const: PROFILE_NOT_FOUND
+        "410":
+          $ref: "#/components/responses/ArtifactDeleted"
         "500":
           $ref: "#/components/responses/InternalError"
     post:
@@ -977,7 +1085,7 @@ paths:
                       status:
                         const: 409
                       code:
-                        enum: [CONFLICTING_ID_TYPE, CONFLICTING_DIGEST]
+                        enum: [CONFLICTING_ID_TYPE, CONFLICTING_DIGEST, ARTIFACT_DELETED]
         "413":
           description: |
             `UPLOAD_TOO_LARGE`: `Content-Length` announces more than 1048576 bytes (answered before
@@ -1086,6 +1194,9 @@ paths:
 
         `Content-Type` must be `application/json` (optionally `charset=utf-8`) and
         `Content-Encoding` only `identity` (otherwise `415`); a body over 256 KiB is `413`.
+
+        Withdrawn reports are not listed unless `"withdrawn": "include"`, as in
+        `GET /v1/reports`.
       requestBody:
         required: true
         content:
@@ -1365,6 +1476,7 @@ paths:
             minimum: 1
             maximum: 1000
             default: 100
+        - $ref: "#/components/parameters/Withdrawn"
         - name: cursor
           in: query
           required: false
@@ -1389,7 +1501,8 @@ paths:
           description: |
             `INVALID_FILTER` (`purpose`), `INVALID_ARTIFACT_ID` (`definition`), `INVALID_DIGEST`
             (`definitionDigest`), `MISSING_PARAMETER` (`definitionDigest` without `definition`),
-            `INVALID_LIMIT`, `INVALID_CURSOR`.
+            `INVALID_WITHDRAWN`, `INVALID_LIMIT`, `INVALID_CURSOR` (also a cursor made with another
+            `withdrawn` value).
           headers:
             Cache-Control:
               $ref: "#/components/headers/ProblemNoStore"
@@ -1402,7 +1515,7 @@ paths:
                       status:
                         const: 400
                       code:
-                        enum: [INVALID_FILTER, INVALID_ARTIFACT_ID, INVALID_DIGEST, MISSING_PARAMETER, INVALID_LIMIT, INVALID_CURSOR]
+                        enum: [INVALID_FILTER, INVALID_ARTIFACT_ID, INVALID_DIGEST, MISSING_PARAMETER, INVALID_WITHDRAWN, INVALID_LIMIT, INVALID_CURSOR]
         "500":
           $ref: "#/components/responses/InternalError"
     post:
@@ -1470,8 +1583,11 @@ paths:
             definition the catalogue does not hold with that exact `id` + digest (unknown, held
             under another id, held as another artifact type, or another version of the id);
             `violations` has one entry per such requirement at
-            `/requirements/<i>/statement/definition`. `VERSION_TOO_LONG`, `ID_NOT_ACCEPTED`,
-            `DIGEST_MISMATCH`: as for definitions.
+            `/requirements/<i>/statement/definition`. `DEFINITION_WITHDRAWN`: a requirement of a
+            new profile pins a definition its publisher withdrew from search; `violations` has one
+            entry per such requirement at `/requirements/<i>/statement/definition` (an identical
+            re-publish of a stored profile is answered `200` as before). `VERSION_TOO_LONG`,
+            `ID_NOT_ACCEPTED`, `DIGEST_MISMATCH`: as for definitions.
             Nothing was stored.
           headers:
             Cache-Control:
@@ -1485,7 +1601,7 @@ paths:
                       status:
                         const: 422
                       code:
-                        enum: [DIGEST_MISMATCH, INVALID_PROFILE, UNRESOLVED_DEFINITION, VERSION_TOO_LONG, ID_NOT_ACCEPTED]
+                        enum: [DIGEST_MISMATCH, INVALID_PROFILE, UNRESOLVED_DEFINITION, DEFINITION_WITHDRAWN, VERSION_TOO_LONG, ID_NOT_ACCEPTED]
         "500":
           $ref: "#/components/responses/InternalError"
         "503":
@@ -1544,6 +1660,18 @@ components:
         The health token of the deployment, sent as `Authorization: Bearer <token>`. The OFC reads
         it from the file named by `HEALTH_TOKEN_FILE`, never from an environment variable.
   parameters:
+    Withdrawn:
+      name: withdrawn
+      in: query
+      required: false
+      description: |
+        `exclude` (default) hides items their publisher withdrew from search; `include` lists them
+        like any other, each with `withdrawnAt`. A withdrawal is not a revocation. A cursor is
+        valid only with the value it was made with.
+      schema:
+        type: string
+        enum: [exclude, include]
+        default: exclude
     PathDigest:
       name: hex
       in: path
@@ -1682,7 +1810,8 @@ components:
         publications); publish a new version. `CONFLICTING_ID_TYPE`: the id already holds
         artifacts of another artifact type (e.g. a definition id used for a profile).
         `CONFLICTING_DIGEST`: these exact bytes are already held as another artifact type.
-        Nothing was stored.
+        `ARTIFACT_DELETED`: these bytes were deleted for a legal reason (with `deletedAt` and
+        `reason`); they are not stored again while the deletion stands. Nothing was stored.
       headers:
         Cache-Control:
           $ref: "#/components/headers/ProblemNoStore"
@@ -1695,7 +1824,7 @@ components:
                   status:
                     const: 409
                   code:
-                    enum: [VERSION_TAKEN, CONFLICTING_ID_TYPE, CONFLICTING_DIGEST]
+                    enum: [VERSION_TAKEN, CONFLICTING_ID_TYPE, CONFLICTING_DIGEST, ARTIFACT_DELETED]
     PublicationTooLarge:
       description: |
         `UPLOAD_TOO_LARGE`: `Content-Length` announces more than 1 MiB (answered before the body
@@ -1777,6 +1906,25 @@ components:
           $ref: "#/components/headers/ETag"
         Cache-Control:
           $ref: "#/components/headers/Immutable"
+    WithdrawalForbidden:
+      description: |
+        `PUBLISHER_ROLE_REQUIRED`: the token is valid but has no publisher role.
+        `WITHDRAWAL_NOT_PERMITTED`: the caller is not the publisher who first stored this
+        `report` or `evidence`, or does not own every id this digest of another type is held
+        under. Nothing changed.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  status:
+                    const: 403
+                  code:
+                    enum: [PUBLISHER_ROLE_REQUIRED, WITHDRAWAL_NOT_PERMITTED]
     InvalidDigest:
       description: The path digest is not exactly 64 lowercase hexadecimal characters.
       headers:
@@ -1792,6 +1940,25 @@ components:
                     const: 400
                   code:
                     const: INVALID_DIGEST
+    ArtifactDeleted:
+      description: |
+        `ARTIFACT_DELETED`: the digest was deleted for a legal reason by an operator; only a
+        tombstone remains. `deletedAt` is the time of the deletion, `reason` its category. Never
+        bytes. Evaluators can record why a pinned artifact is unavailable.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/ProblemNoStore"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - required: [deletedAt, reason]
+                properties:
+                  status:
+                    const: 410
+                  code:
+                    const: ARTIFACT_DELETED
     ArtifactNotFound:
       description: The catalogue does not hold the artifact. Never another version.
       headers:
@@ -2077,6 +2244,8 @@ components:
               - type: string
               - type: integer
                 minimum: 0
+        withdrawnAt:
+          $ref: "#/components/schemas/WithdrawnAt"
     ReportSearchPage:
       type: object
       description: One page of candidate reports, newest stored first.
@@ -2136,6 +2305,13 @@ components:
         cursor:
           type: string
           minLength: 1
+        withdrawn:
+          type: string
+          enum: [exclude, include]
+          default: exclude
+          description: |
+            `include` also lists reports withdrawn from search, with `withdrawnAt`. A cursor is
+            valid only with the value it was made with.
     ProfileSearchItem:
       type: object
       description: A held profile version and the definitions its requirements pin.
@@ -2166,6 +2342,8 @@ components:
           description: The distinct definition `ArtifactRef`s the requirements pin, in requirement order.
           items:
             $ref: "#/components/schemas/ArtifactRef"
+        withdrawnAt:
+          $ref: "#/components/schemas/WithdrawnAt"
     ProfileSearchPage:
       type: object
       description: One page of profiles, newest stored first.
@@ -2310,6 +2488,8 @@ components:
           $ref: "#/components/schemas/DefinitionSummary"
         profile:
           $ref: "#/components/schemas/ProfileSummary"
+        withdrawnAt:
+          $ref: "#/components/schemas/WithdrawnAt"
     DocumentVersion:
       type: string
       description: |
@@ -2444,6 +2624,8 @@ components:
           $ref: "#/components/schemas/PublisherLabel"
         version:
           $ref: "#/components/schemas/DocumentVersion"
+        withdrawnAt:
+          $ref: "#/components/schemas/WithdrawnAt"
     ArtifactRefPage:
       type: object
       required: [items]
@@ -2521,6 +2703,19 @@ components:
         next:
           type: string
           description: URL of the next page (the same as the `Link` header); absent on the last page.
+    WithdrawnAt:
+      type: string
+      format: date-time
+      description: |
+        When the publisher withdrew the digest from search (RFC 3339, UTC). A withdrawal only
+        hides the digest from the search lists; it is **not a revocation** and changes no
+        evaluation. Bytes, metadata, resolution and the versions list keep working, so that
+        decisions pinned to the digest stay reproducible. Absent when the digest is not
+        withdrawn.
+    DeletionReason:
+      type: string
+      enum: [personal-data, copyright, illegal-content, court-order, other]
+      description: The reason category of a legal deletion; the catalogue keeps no other note.
     Problem:
       type: object
       description: RFC 9457 problem details with a stable code.
@@ -2583,18 +2778,29 @@ components:
             - INVALID_PARAMETERS
             - INVALID_SEARCH
             - PROFILE_NOT_FOUND
+            - INVALID_WITHDRAWN
+            - WITHDRAWAL_NOT_PERMITTED
+            - ARTIFACT_DELETED
+            - DEFINITION_WITHDRAWN
         detail:
           type: string
+        deletedAt:
+          type: string
+          format: date-time
+          description: Only with `ARTIFACT_DELETED`, the time of the legal deletion (RFC 3339, UTC).
+        reason:
+          $ref: "#/components/schemas/DeletionReason"
         violations:
           type: array
           description: |
             The violations of the input: off-core's violations, unchanged, for `REPORT_REJECTED`,
             `INVALID_DEFINITION` and `INVALID_PROFILE`; for the catalogue's own publication codes
-            (`UNRESOLVED_DEFINITION`, `VERSION_TOO_LONG`, `ID_NOT_ACCEPTED`) the entry's `code` is
-            the problem code. For `INVALID_SEARCH`: off-core's violations of the body or a
+            (`UNRESOLVED_DEFINITION`, `DEFINITION_WITHDRAWN`, `VERSION_TOO_LONG`, `ID_NOT_ACCEPTED`)
+            the entry's `code` is the problem code. For `INVALID_SEARCH`: off-core's violations of the body or a
             statement (pointers into the body), or the catalogue's own codes (`NOT_AN_OBJECT`,
             `UNKNOWN_MEMBER`, `MISSING_MEMBER`, `NOT_AN_ARRAY`, `STATEMENT_COUNT`, `INVALID_VALUE`,
             `INVALID_DIGEST`, `INVALID_DIGEST_KIND`, `INVALID_LIMIT`, `INVALID_CURSOR`,
+            `INVALID_WITHDRAWN`,
             `NOT_CANONICALISABLE`).
           minItems: 1
           items:
