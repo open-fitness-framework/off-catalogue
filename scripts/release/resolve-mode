@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""First step of the release workflow (PROJ-14 AC-6, AC-12, AC-13, AC-14, EC-4): decides between
+a release and a dry run and checks the tag before anything is built.
+
+    scripts/release/resolve-mode
+
+Reads GITHUB_EVENT_NAME, GITHUB_REF_TYPE, GITHUB_REF_NAME and, for manual runs, INPUT_DRY_RUN
+and INPUT_VERSION. Writes version, dry-run, changelog (strict|warn) and commit to $GITHUB_OUTPUT
+(stdout outside GitHub Actions).
+  - tag push: the tag must be v<major>.<minor>.<patch> and its commit reachable from origin/main
+    (fetched); the version must not be released yet: no GitHub Release v<version>
+    (GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_TOKEN) and no image tag <version> (RELEASE_IMAGE,
+    default ghcr.io/open-fitness-framework/off-catalogue; REGISTRY_USER, REGISTRY_TOKEN);
+  - manual run: dry run only (releases start from a tag); version from the input (then the
+    CHANGELOG.md section is required) or the POM version without -SNAPSHOT;
+  - pull request: dry run with the POM version without -SNAPSHOT.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+from registry_lib import Denied, Registry, RegistryError
+from release_lib import IMAGE_NAME, RELEASE_VERSION, fail, project_version, root, warn, write_outputs
+
+TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+
+
+def git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=root(), capture_output=True, text=True)
+
+
+def release_exists(version: str) -> bool:
+    repository = os.environ.get("GITHUB_REPOSITORY") or fail("GITHUB_REPOSITORY is not set")
+    api = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    request = urllib.request.Request(
+        f"{api}/repos/{repository}/releases/tags/v{version}", headers={"Accept": "application/vnd.github+json"}
+    )
+    if os.environ.get("GITHUB_TOKEN"):
+        request.add_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            json.loads(response.read() or b"{}")
+            return True
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return False
+        fail(f"could not check whether the GitHub Release v{version} exists (HTTP {error.code}); re-run the workflow")
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        fail(f"could not check whether the GitHub Release v{version} exists: {error}; re-run the workflow")
+
+
+def image_exists(version: str) -> bool:
+    image = os.environ.get("RELEASE_IMAGE", IMAGE_NAME)
+    registry = Registry(image, os.environ.get("REGISTRY_USER", ""), os.environ.get("REGISTRY_TOKEN", ""))
+    try:
+        return registry.digest(version) is not None
+    except Denied as error:
+        # GHCR answers "denied" for a package that does not exist yet; the publishing job checks
+        # again with write rights right before the push.
+        warn(f"{error}; checked again before the push")
+        return False
+    except RegistryError as error:
+        fail(f"could not check whether {image}:{version} exists: {error}; re-run the workflow")
+
+
+def release_mode() -> tuple[str, str]:
+    if os.environ.get("GITHUB_REF_TYPE") != "tag":
+        fail(
+            f"the release workflow runs on tags only, not on {os.environ.get('GITHUB_REF_TYPE', '?')} "
+            f"{os.environ.get('GITHUB_REF_NAME', '?')}"
+        )
+    tag = os.environ.get("GITHUB_REF_NAME", "")
+    if not TAG.fullmatch(tag):
+        fail(f"tag '{tag}' is not v<major>.<minor>.<patch> (e.g. v0.1.0); nothing is built")
+    if git("rev-parse", "--verify", "--quiet", "origin/main").returncode != 0:
+        fail("origin/main is not available to check the tag")
+    commit = git("rev-parse", "HEAD^{commit}").stdout.strip()
+    if git("merge-base", "--is-ancestor", commit, "origin/main").returncode != 0:
+        fail(f"tag '{tag}' points to {commit}, which is not on main; releases are tagged on main only. Nothing is built")
+    version = tag[1:]
+    if release_exists(version):
+        fail(f"version {version} is already released (GitHub Release v{version} exists). Tag a new version; tags are never moved")
+    if image_exists(version):
+        fail(
+            f"version {version} is already released (image tag {version} exists). "
+            "Tag a new version; tags are never moved. After a failed GitHub Release, re-run the failed jobs "
+            "of the original run instead (docs/operations.md, runbook 'Release')"
+        )
+    return version, "strict"
+
+
+def main() -> None:
+    event = os.environ.get("GITHUB_EVENT_NAME", "")
+    pom = project_version(root()).removesuffix("-SNAPSHOT")
+    changelog = "warn"
+    if event == "push":
+        version, changelog = release_mode()
+        dry_run = "false"
+    elif event == "workflow_dispatch":
+        if os.environ.get("INPUT_DRY_RUN", "true") != "true":
+            fail("a manual run is a dry run only; a release starts by pushing a tag v<major>.<minor>.<patch> on main")
+        version = os.environ.get("INPUT_VERSION", "").strip()
+        if version:
+            changelog = "strict"
+        else:
+            version = pom
+        dry_run = "true"
+    elif event == "pull_request":
+        version, dry_run = pom, "true"
+    else:
+        fail(f"unsupported event '{event}'")
+    if not RELEASE_VERSION.fullmatch(version):
+        fail(f"version '{version}' is not <major>.<minor>.<patch>")
+    commit = git("rev-parse", "HEAD^{commit}").stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        fail("could not read the commit of the checkout")
+    mode = "dry run" if dry_run == "true" else "release"
+    print(f"mode: {mode}, version {version}, commit {commit}, changelog {changelog}", file=sys.stderr)
+    write_outputs({"version": version, "dry-run": dry_run, "changelog": changelog, "commit": commit})
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Release check of the version (PROJ-14 AC-7, EC-7).
+
+    scripts/release/check-version <version> [--changelog strict|warn]
+
+Fails with a clear message unless:
+  - <version> is <major>.<minor>.<patch> (no -SNAPSHOT);
+  - the parent POM and every module POM have exactly this version;
+  - no POM mentions a -SNAPSHOT version anywhere (dependencies, plugins, properties);
+  - CHANGELOG.md has a section "## [<version>]".
+With --changelog warn a missing section is a warning (dry runs between releases).
+"""
+
+import argparse
+import sys
+
+from release_lib import changelog_sections, fail, pom_files, pom_version, require_release_version, root, warn
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("version")
+    parser.add_argument("--changelog", choices=["strict", "warn"], default="strict")
+    args = parser.parse_args()
+    version = args.version
+    require_release_version(version)
+    base = root()
+
+    problems = []
+    for pom in pom_files(base):
+        artifact, found = pom_version(pom)
+        if found != version:
+            problems.append(f"{artifact} ({pom.relative_to(base)}) has version {found}, the release is {version}")
+        for number, line in enumerate(pom.read_text(encoding="utf-8").splitlines(), 1):
+            if "SNAPSHOT" in line:
+                problems.append(f"{pom.relative_to(base)}:{number} mentions a SNAPSHOT: {line.strip()}")
+    if problems:
+        fail("version check failed:\n  " + "\n  ".join(problems))
+    print(f"POMs: every POM has version {version}, no SNAPSHOT")
+
+    changelog = base / "CHANGELOG.md"
+    sections = changelog_sections(changelog.read_text(encoding="utf-8")) if changelog.exists() else {}
+    if version in sections:
+        print(f"CHANGELOG.md: section [{version}] found")
+    elif args.changelog == "warn":
+        warn(f"CHANGELOG.md has no section [{version}] (dry run: the release itself will fail without it)")
+    else:
+        fail(f"CHANGELOG.md has no section '## [{version}]'; add it in the release preparation PR")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

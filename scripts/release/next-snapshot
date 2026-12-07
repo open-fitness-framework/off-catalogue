@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""After a release: next patch -SNAPSHOT and an empty "Unreleased" section (PROJ-14 AC-11).
+
+    scripts/release/next-snapshot <released version>
+
+Sets every POM to <major>.<minor>.<patch+1>-SNAPSHOT (0.1.0 -> 0.1.1-SNAPSHOT) and adds
+"## [Unreleased]" above the newest section of CHANGELOG.md if it is not there yet.
+Prints the new version on stdout.
+"""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import re
+import sys
+from pathlib import Path
+
+from release_lib import RELEASE_VERSION, changelog_sections, fail, require_release_version, root
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("version")
+    args = parser.parse_args()
+    require_release_version(args.version)
+    major, minor, patch = RELEASE_VERSION.fullmatch(args.version).groups()
+    next_version = f"{major}.{minor}.{int(patch) + 1}-SNAPSHOT"
+
+    path = Path(__file__).with_name("set-version")
+    loader = importlib.machinery.SourceFileLoader("set_version", str(path))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    module.set_version(next_version)
+
+    changelog = root() / "CHANGELOG.md"
+    if not changelog.exists():
+        fail("CHANGELOG.md is missing")
+    text = changelog.read_text(encoding="utf-8")
+    if "Unreleased" not in changelog_sections(text):
+        first = re.search(r"^## \[", text, re.M)
+        if first is None:
+            text = text.rstrip("\n") + "\n\n## [Unreleased]\n"
+        else:
+            text = text[: first.start()] + "## [Unreleased]\n\n" + text[first.start() :]
+        changelog.write_text(text, encoding="utf-8")
+    print(next_version)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

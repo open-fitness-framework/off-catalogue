@@ -21,3 +21,7 @@ node_modules/
 # OS
 .DS_Store
 Thumbs.db
+
+# Python bytecode of the release scripts (PROJ-14)
+__pycache__/
+*.pyc

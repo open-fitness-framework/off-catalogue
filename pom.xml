@@ -106,6 +106,8 @@
     <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
     <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+    <!-- SBOM of the runnable JAR; run only by the release workflow (PROJ-14) -->
+    <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
   </properties>
 
   <dependencyManagement>
@@ -273,6 +275,26 @@
     </resources>
     <pluginManagement>
       <plugins>
+        <!--
+          SBOM of the runnable JAR (PROJ-14): runtime dependencies of off-catalogue-server, written
+          to off-catalogue-server/target/ofc-sbom.json. Not bound to a phase; the release workflow
+          runs ./mvnw -pl off-catalogue-server org.cyclonedx:cyclonedx-maven-plugin:makeBom
+        -->
+        <plugin>
+          <groupId>org.cyclonedx</groupId>
+          <artifactId>cyclonedx-maven-plugin</artifactId>
+          <version>${cyclonedx-maven-plugin.version}</version>
+          <configuration>
+            <projectType>application</projectType>
+            <outputFormat>json</outputFormat>
+            <outputName>ofc-sbom</outputName>
+            <includeCompileScope>true</includeCompileScope>
+            <includeRuntimeScope>true</includeRuntimeScope>
+            <includeProvidedScope>false</includeProvidedScope>
+            <includeSystemScope>false</includeSystemScope>
+            <includeTestScope>false</includeTestScope>
+          </configuration>
+        </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>

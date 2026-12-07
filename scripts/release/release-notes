@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Writes the notes of the GitHub Release (PROJ-14 AC-3, EC-3).
+
+    scripts/release/release-notes <version> --image <name> --digest <sha256:...>
+        [--minor-tag move|keep] [--scan <trivy JSON report>] [--fallback-unreleased]
+
+Prints Markdown: the CHANGELOG.md section of <version>, the image reference with its digest
+and tags, the critical vulnerabilities without a fix that the image scan found (they do not
+stop a release, EC-3) and how to verify the release. --fallback-unreleased is for dry runs.
+"""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+from release_lib import REPOSITORY, changelog_sections, fail, require_release_version, root, version_key, warn
+
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+
+
+def unfixed_criticals(report: Path) -> list[str]:
+    data = json.loads(report.read_text(encoding="utf-8"))
+    found = set()
+    for result in data.get("Results") or []:
+        for vuln in result.get("Vulnerabilities") or []:
+            if vuln.get("Severity") == "CRITICAL" and not vuln.get("FixedVersion"):
+                found.add(
+                    f"{vuln.get('VulnerabilityID')} in {vuln.get('PkgName')} "
+                    f"{vuln.get('InstalledVersion')} ({result.get('Target')})"
+                )
+    return sorted(found)
+
+
+def notes(
+    version: str,
+    image: str,
+    digest: str,
+    minor_tag: str = "move",
+    scan: Path | None = None,
+    fallback_unreleased: bool = False,
+) -> str:
+    require_release_version(version)
+    if not DIGEST.fullmatch(digest):
+        fail(f"--digest '{digest}' is not sha256:<64 hex>")
+    changelog = root() / "CHANGELOG.md"
+    sections = changelog_sections(changelog.read_text(encoding="utf-8")) if changelog.exists() else {}
+    if version in sections:
+        body = sections[version].strip()
+    elif fallback_unreleased and "Unreleased" in sections:
+        warn(f"CHANGELOG.md has no section [{version}]; using 'Unreleased' (dry run)")
+        body = sections["Unreleased"].strip()
+    else:
+        fail(f"CHANGELOG.md has no section '## [{version}]'")
+
+    major, minor, _ = version_key(version)
+    lines = [body or "_No changes listed._", "", "## Image", ""]
+    lines.append(f"`{image}@{digest}` (`linux/amd64`)")
+    lines.append("")
+    if minor_tag == "move":
+        lines.append(f"Tags: `{version}` and `{major}.{minor}`. There is no `latest` tag.")
+    else:
+        lines.append(
+            f"Tag: `{version}`. `{major}.{minor}` stays on the higher patch of this line that is already "
+            "released. There is no `latest` tag."
+        )
+    lines += [
+        "",
+        "This is the image that ran the test environment (`deploy/compose.test.yml`), the E2E tests "
+        "and the image scan; it was pushed by digest, not rebuilt.",
+        "",
+        f"Pull by digest: `docker pull {image}@{digest}`",
+    ]
+    if scan is not None:
+        criticals = unfixed_criticals(scan)
+        lines += ["", "## Image scan", ""]
+        if criticals:
+            lines.append(
+                "Critical vulnerabilities without an available fix (they do not stop a release; "
+                "a critical vulnerability with a fix does):"
+            )
+            lines.append("")
+            lines += [f"- {entry}" for entry in criticals]
+        else:
+            lines.append("No critical vulnerability without a fix was found in the image.")
+    lines += [
+        "",
+        "## Verify",
+        "",
+        "`SHA256SUMS` covers every attached file: `sha256sum -c SHA256SUMS`.",
+        "",
+        "Build provenance and SBOM attestations:",
+        "",
+        f"- `gh attestation verify ofc-{version}.jar --repo {REPOSITORY}`",
+        f"- `gh attestation verify oci://{image}:{version} --repo {REPOSITORY}`",
+        "",
+        "Add `--predicate-type https://cyclonedx.org/bom` (JAR) or "
+        "`--predicate-type https://spdx.dev/Document/v2.3` (image) to verify the SBOM attestation.",
+    ]
+    return "\n".join(lines)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("version")
+    parser.add_argument("--image", required=True)
+    parser.add_argument("--digest", required=True)
+    parser.add_argument("--minor-tag", choices=["move", "keep"], default="move")
+    parser.add_argument("--scan", type=Path)
+    parser.add_argument("--fallback-unreleased", action="store_true")
+    args = parser.parse_args()
+    print(notes(args.version, args.image, args.digest, args.minor_tag, args.scan, args.fallback_unreleased))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
