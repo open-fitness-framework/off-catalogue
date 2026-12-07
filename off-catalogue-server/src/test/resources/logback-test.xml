@@ -15,6 +15,10 @@
   <logger name="org.openfitnessframework.off.catalogue.server.ReportRoutes" level="INFO"/>
   <!-- PROJ-6 tests assert the publication events -->
   <logger name="org.openfitnessframework.off.catalogue.server.PublicationRoutes" level="INFO"/>
+  <!-- PROJ-12 tests assert the withdrawal and deletion events -->
+  <logger name="org.openfitnessframework.off.catalogue.server.WithdrawalRoutes" level="INFO"/>
+  <logger name="org.openfitnessframework.off.catalogue.store.Withdrawals" level="INFO"/>
+  <logger name="org.openfitnessframework.off.catalogue.store.LegalDeletion" level="INFO"/>
   <root level="WARN">
     <appender-ref ref="STDOUT"/>
   </root>
