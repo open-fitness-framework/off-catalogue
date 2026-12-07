@@ -60,6 +60,18 @@ public class ArtifactQueriesExplainTest {
               + " WHERE artifact_type = 'profile' ORDER BY stored_at LIMIT 2000");
       seedOwnershipAndProvenance(s);
       seedPublishedVersions(s);
+      // PROJ-12: a tenth withdrawn, 5,000 tombstones
+      s.execute(
+          "INSERT INTO artifact_withdrawal (digest, withdrawn_at)"
+              + " SELECT digest, stored_at + interval '1 day' FROM artifact"
+              + " WHERE abs(hashtext(digest)) % 10 = 3");
+      s.execute(
+          "INSERT INTO artifact_tombstone (digest, artifact_type, deleted_at, reason)"
+              + " SELECT encode(sha256(convert_to('deleted ' || g, 'UTF8')), 'hex'), 'method',"
+              + " timestamptz '2026-07-01 00:00:00+00', 'copyright'"
+              + " FROM generate_series(1, 5000) g");
+      s.execute("ANALYZE artifact_withdrawal");
+      s.execute("ANALYZE artifact_tombstone");
       s.execute("ANALYZE artifact");
       s.execute("ANALYZE artifact_id");
     }
@@ -246,5 +258,53 @@ public class ArtifactQueriesExplainTest {
         .doesNotContain("Seq Scan")
         .containsPattern("Index (Only )?Scan using artifact_id_(pkey|by_digest)")
         .contains("artifact_pkey");
+  }
+
+  /** PROJ-12 AC-21: the lookups and writes of withdrawal and legal deletion use indexes. */
+  @Test
+  void withdrawalAndDeletionUseIndexes() throws SQLException {
+    String digest = someDigest();
+    String id = "https://example.org/artifacts/4242";
+    OffsetDateTime now = OffsetDateTime.of(2026, 12, 7, 0, 0, 0, 0, ZoneOffset.UTC);
+    assertIndexOnly(plan(ArtifactQueries.TOMBSTONE, digest), "artifact_tombstone_pkey");
+    assertIndexOnly(plan(ArtifactQueries.WITHDRAWN_AT, digest), "artifact_withdrawal_pkey");
+    assertIndexOnly(plan(WithdrawalQueries.DELETE_WITHDRAWAL, digest), "artifact_withdrawal_pkey");
+    assertIndexOnly(plan(WithdrawalQueries.DELETE_TOMBSTONE, digest), "artifact_tombstone_pkey");
+    assertIndexOnly(plan(WithdrawalQueries.FIRST_PUBLISHER, digest), "artifact_provenance_pkey");
+    assertThat(plan(WithdrawalQueries.OWNS_EVERY_ID, "sub-1", digest))
+        .doesNotContain("Seq Scan")
+        .contains("artifact_id_by_digest")
+        .contains("held_id_pkey");
+    assertThat(
+            plan(
+                WithdrawalQueries.WITHDRAWN_OF,
+                "{" + digest + "," + someDefinition().split(" ", -1)[1] + "}"))
+        .doesNotContain("Seq Scan")
+        .contains("artifact_withdrawal_pkey");
+    for (String sql : WithdrawalQueries.MARK_REPORT) {
+      assertThat(plan(sql, now, digest)).doesNotContain("Seq Scan").contains("Index");
+    }
+    for (String sql : WithdrawalQueries.MARK_PROFILE) {
+      assertThat(plan(sql, now, digest)).doesNotContain("Seq Scan").contains("Index");
+    }
+    assertThat(plan(WithdrawalQueries.REPORT_ROW, digest))
+        .doesNotContain("Seq Scan")
+        .contains("report_pkey");
+    for (String sql : WithdrawalQueries.ERASE_DIGEST) {
+      assertThat(plan(sql, digest)).as(sql).doesNotContain("Seq Scan").contains("Index");
+    }
+    for (String sql : WithdrawalQueries.ERASE_ARTIFACT) {
+      assertThat(plan(sql, digest)).as(sql).doesNotContain("Seq Scan").contains("Index");
+    }
+    assertIndexOnly(plan(WithdrawalQueries.ALL_IDS_OF_DIGEST, digest), "artifact_id_by_digest");
+    assertIndexOnly(
+        plan(WithdrawalQueries.DELETE_ID_PROVENANCE, id, digest), "artifact_id_provenance_pkey");
+    assertThat(plan(WithdrawalQueries.DELETE_ID, id, digest))
+        .doesNotContain("Seq Scan")
+        .containsPattern("artifact_id_(pkey|by_digest)");
+    assertThat(plan(WithdrawalQueries.DELETE_EMPTY_REPORT_ID, id, id))
+        .doesNotContain("Seq Scan")
+        .contains("held_id_pkey")
+        .containsPattern("artifact_id_(pkey|versions)");
   }
 }

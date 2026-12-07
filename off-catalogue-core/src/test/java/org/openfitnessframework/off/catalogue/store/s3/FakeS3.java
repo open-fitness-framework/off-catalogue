@@ -9,13 +9,19 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A tiny path-style S3 for unit tests: PUT (with {@code If-None-Match: *} and aws-chunked bodies),
- * GET, HEAD, and switchable failures.
+ * GET, HEAD, DELETE, a versioned bucket (version listing, delete markers, deletes of one version)
+ * and switchable failures.
  */
 final class FakeS3 implements AutoCloseable {
 
@@ -27,13 +33,28 @@ final class FakeS3 implements AutoCloseable {
     SERVER_ERROR,
     PUT_CONFLICT,
     /** Ignores Content-MD5 and If-Match, like a store that does not check them. */
-    IGNORE_CONDITIONS
+    IGNORE_CONDITIONS,
+    /** Answers the version listing with 501 Not Implemented. */
+    NO_VERSIONING,
+    /** Accepts deletes of a version but keeps the version. */
+    KEEP_VERSIONS
   }
 
   private final HttpServer server;
   private final String bucket;
   final Map<String, byte[]> objects = new ConcurrentHashMap<>();
   volatile Mode mode = Mode.NORMAL;
+
+  /**
+   * Per key the ids of its versions and delete markers (markers start with {@code m}), oldest
+   * first.
+   */
+  final Map<String, List<String>> versions = new ConcurrentHashMap<>();
+
+  /** The delete requests with a version id that bypassed governance retention. */
+  final List<String> bypassed = new CopyOnWriteArrayList<>();
+
+  private final AtomicInteger nextVersion = new AtomicInteger();
 
   FakeS3(String bucket) throws IOException {
     this(bucket, 0);
@@ -81,6 +102,14 @@ final class FakeS3 implements AutoCloseable {
         default -> {}
       }
       String prefix = "/" + bucket;
+      String query = exchange.getRequestURI().getRawQuery();
+      if ((path.equals(prefix) || path.equals(prefix + "/"))
+          && "GET".equals(method)
+          && query != null
+          && query.contains("versions")) {
+        listVersions(exchange, parameter(query, "prefix"));
+        return;
+      }
       if (path.equals(prefix) || path.equals(prefix + "/")) {
         exchange.sendResponseHeaders(200, -1);
         return;
@@ -94,10 +123,8 @@ final class FakeS3 implements AutoCloseable {
         case "PUT" -> put(exchange, key);
         case "GET" -> get(exchange, key);
         case "HEAD" -> head(exchange, key);
-        case "DELETE" -> {
-          objects.remove(key);
-          exchange.sendResponseHeaders(204, -1);
-        }
+        case "DELETE" ->
+            delete(exchange, key, query == null ? null : parameter(query, "versionId"));
         default -> error(exchange, 405, "MethodNotAllowed");
       }
     }
@@ -130,14 +157,99 @@ final class FakeS3 implements AutoCloseable {
         return;
       }
     }
-    if ("*".equals(exchange.getRequestHeaders().getFirst("If-None-Match"))
-        && objects.putIfAbsent(key, body) != null) {
+    boolean created = objects.putIfAbsent(key, body) == null;
+    if (!created && "*".equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
       error(exchange, 412, "PreconditionFailed");
       return;
     }
-    objects.putIfAbsent(key, body);
+    if (created) {
+      versions
+          .computeIfAbsent(key, k -> new CopyOnWriteArrayList<>())
+          .add("v" + nextVersion.incrementAndGet());
+    }
     exchange.getResponseHeaders().add("ETag", "\"x\"");
     exchange.sendResponseHeaders(200, -1);
+  }
+
+  /** Adds a version of {@code key} without going through HTTP, like a racing upload. */
+  void addVersion(String key, byte[] body) {
+    objects.put(key, body);
+    versions
+        .computeIfAbsent(key, k -> new CopyOnWriteArrayList<>())
+        .add("v" + nextVersion.incrementAndGet());
+  }
+
+  private void delete(HttpExchange exchange, String key, @Nullable String versionId)
+      throws IOException {
+    List<String> ids = versions.computeIfAbsent(key, k -> new CopyOnWriteArrayList<>());
+    if (versionId == null) {
+      // A versioned bucket only adds a delete marker
+      objects.remove(key);
+      ids.add("m" + nextVersion.incrementAndGet());
+    } else {
+      if ("true"
+          .equals(exchange.getRequestHeaders().getFirst("x-amz-bypass-governance-retention"))) {
+        bypassed.add(versionId);
+      }
+      if (mode != Mode.KEEP_VERSIONS) {
+        ids.remove(versionId);
+        if (ids.stream().noneMatch(id -> id.startsWith("v"))) {
+          objects.remove(key);
+        }
+      }
+    }
+    exchange.sendResponseHeaders(204, -1);
+  }
+
+  private void listVersions(HttpExchange exchange, @Nullable String prefix) throws IOException {
+    if (mode == Mode.NO_VERSIONING) {
+      error(exchange, 501, "NotImplemented");
+      return;
+    }
+    StringBuilder xml =
+        new StringBuilder(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult><Name>"
+                + bucket
+                + "</Name><IsTruncated>false</IsTruncated>");
+    List<String> keys = new ArrayList<>(versions.keySet());
+    keys.sort(null);
+    for (String key : keys) {
+      if (prefix != null && !key.startsWith(prefix)) {
+        continue;
+      }
+      for (String id : versions.getOrDefault(key, List.of())) {
+        String element = id.startsWith("m") ? "DeleteMarker" : "Version";
+        xml.append('<')
+            .append(element)
+            .append("><Key>")
+            .append(key)
+            .append("</Key><VersionId>")
+            .append(id)
+            .append("</VersionId><IsLatest>false</IsLatest></")
+            .append(element)
+            .append('>');
+      }
+    }
+    xml.append("</ListVersionsResult>");
+    byte[] body = xml.toString().getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().add("Content-Type", "application/xml");
+    exchange.sendResponseHeaders(200, body.length);
+    try (OutputStream out = exchange.getResponseBody()) {
+      out.write(body);
+    }
+  }
+
+  private static @Nullable String parameter(String query, String name) {
+    for (String pair : query.split("&", -1)) {
+      int equals = pair.indexOf('=');
+      String key = equals < 0 ? pair : pair.substring(0, equals);
+      if (key.equals(name)) {
+        return equals < 0
+            ? ""
+            : java.net.URLDecoder.decode(pair.substring(equals + 1), StandardCharsets.UTF_8);
+      }
+    }
+    return null;
   }
 
   private void get(HttpExchange exchange, String key) throws IOException {
