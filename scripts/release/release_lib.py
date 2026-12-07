@@ -24,14 +24,21 @@ def fail(message: str) -> NoReturn:
     print(f"ERROR: {message}", file=sys.stderr)
     if _in_actions():
         # One annotation line: newlines would cut the message in the run summary
-        print("::error::" + message.replace("\n", "%0A"))
+        _annotate("error", message)
     sys.exit(1)
 
 
 def warn(message: str) -> None:
     print(f"WARNING: {message}", file=sys.stderr)
     if _in_actions():
-        print("::warning::" + message.replace("\n", "%0A"))
+        _annotate("warning", message)
+
+
+def _annotate(level: str, message: str) -> None:
+    # On stderr, never stdout: the workflow captures the stdout of some scripts as their result
+    # (e.g. action=$(scripts/release/registry publish-action ...)), and an annotation there would
+    # become part of that result. The runner reads workflow commands on stderr too.
+    print(f"::{level}::" + message.replace("\n", "%0A"), file=sys.stderr)
 
 
 def _in_actions() -> bool:

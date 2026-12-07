@@ -432,12 +432,12 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(registry_lib.publish_action(DIGEST_A, DIGEST_A), "skip")
         self.assertEqual(registry_lib.publish_action(DIGEST_B, DIGEST_A), "refuse")
 
-    def run_cli(self, *args: str) -> subprocess.CompletedProcess:
+    def run_cli(self, *args: str, actions: bool = False) -> subprocess.CompletedProcess:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+        if actions:
+            env["GITHUB_ACTIONS"] = "true"
         return subprocess.run(
-            [sys.executable, str(SCRIPTS / "registry"), *args],
-            capture_output=True,
-            text=True,
-            env={k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")},
+            [sys.executable, str(SCRIPTS / "registry"), *args], capture_output=True, text=True, env=env
         )
 
     def test_cli_publish_action(self) -> None:
@@ -455,6 +455,28 @@ class RegistryTest(unittest.TestCase):
         self.registry.tag_list = ["0.1.5", "0.1"]
         self.assertEqual(self.run_cli("minor-tag", self.registry.image, "0.1.4").stdout.strip(), "keep")
         self.assertEqual(self.run_cli("minor-tag", self.registry.image, "0.1.6").stdout.strip(), "move")
+
+    def test_cli_in_actions_prints_only_its_result_on_stdout(self) -> None:
+        # The first release: GHCR answers "denied" for the package that does not exist yet. The
+        # workflow captures stdout as the result (action=$(...), minor_tag=$(...)), so the
+        # warning's annotation must go to stderr, or the result is no longer "push" or "move".
+        self.registry.missing("0.1.0")
+        self.registry.denied = True
+        run = self.run_cli("publish-action", self.registry.image, "0.1.0", DIGEST_A, actions=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "push\n")
+        self.assertIn("::warning::", run.stderr)
+        run = self.run_cli("minor-tag", self.registry.image, "0.1.0", actions=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "move\n")
+        self.assertIn("::warning::", run.stderr)
+        # An error's annotation goes to stderr as well
+        self.registry.denied = False
+        self.registry.manifest("0.1.0", b'{"other":true}')
+        run = self.run_cli("publish-action", self.registry.image, "0.1.0", DIGEST_A, actions=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(run.stdout, "")
+        self.assertIn("::error::", run.stderr)
 
 
 class CheckEnvironmentTest(unittest.TestCase):
