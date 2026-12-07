@@ -63,6 +63,15 @@ public final class PublicUrls {
   }
 
   /**
+   * The public base URL.
+   *
+   * @return the base URL without trailing slash, or null for root-relative URLs
+   */
+  public @Nullable String base() {
+    return base.isEmpty() ? null : base;
+  }
+
+  /**
    * The URL of a path.
    *
    * @param path starting with {@code /}

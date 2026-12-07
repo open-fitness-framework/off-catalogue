@@ -23,6 +23,11 @@
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
     </dependency>
+    <!-- PROJ-15: page templates, precompiled at build time (jte-maven-plugin below) -->
+    <dependency>
+      <groupId>gg.jte</groupId>
+      <artifactId>jte</artifactId>
+    </dependency>
     <dependency>
       <groupId>info.picocli</groupId>
       <artifactId>picocli</artifactId>
@@ -96,6 +101,26 @@
 
   <build>
     <plugins>
+      <!-- PROJ-15: compiles the templates of src/main/jte to Java sources before compilation -->
+      <plugin>
+        <groupId>gg.jte</groupId>
+        <artifactId>jte-maven-plugin</artifactId>
+        <version>${jte.version}</version>
+        <configuration>
+          <sourceDirectory>${project.basedir}/src/main/jte</sourceDirectory>
+          <targetDirectory>${project.build.directory}/generated-sources/jte</targetDirectory>
+          <contentType>Html</contentType>
+        </configuration>
+        <executions>
+          <execution>
+            <id>precompile-templates</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <phase>generate-sources</phase>
+          </execution>
+        </executions>
+      </plugin>
       <!-- The OpenAPI response contract is reused by the E2E tests -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

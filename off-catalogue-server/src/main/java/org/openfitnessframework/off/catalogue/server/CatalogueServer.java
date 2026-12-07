@@ -28,6 +28,16 @@ public final class CatalogueServer {
 
   private CatalogueServer() {}
 
+  /** Answers a problem: as an HTML page on page routes (PROJ-15), otherwise as problem JSON. */
+  private static void problem(ProblemException e, io.javalin.http.Context ctx) {
+    ErrorPage page = ctx.attribute(ErrorPage.ATTRIBUTE);
+    if (page != null) {
+      page.write(ctx, e);
+    } else {
+      Problems.write(ctx, e);
+    }
+  }
+
   /**
    * Creates the server without starting it.
    *
@@ -102,17 +112,19 @@ public final class CatalogueServer {
       config.requestLogger.http(RequestLog::end);
       health.register(config.routes);
       config.routes.get("/openapi.json", ctx -> ctx.contentType(JSON).result(openApiJson.clone()));
-      config.routes.exception(ProblemException.class, (e, ctx) -> Problems.write(ctx, e));
+      config.routes.exception(ProblemException.class, CatalogueServer::problem);
       // PROJ-12: a read of a legally deleted digest
       config.routes.exception(
           ArtifactDeletedException.class,
-          (e, ctx) -> Problems.write(ctx, Problems.deleted(e.tombstone(), 410)));
+          (e, ctx) -> problem(Problems.deleted(e.tombstone(), 410), ctx));
       config.routes.exception(
           Exception.class,
           (e, ctx) -> {
             // Unexpected: the full trace (AC-4), accepting that messages may carry details
             LOG.atError().setMessage("request.failed").setCause(e).log();
-            Problems.write(ctx, ProblemCode.INTERNAL_ERROR, "An unexpected error occurred.");
+            problem(
+                new ProblemException(ProblemCode.INTERNAL_ERROR, "An unexpected error occurred."),
+                ctx);
           });
       apiRoutes.accept(config.routes);
     });
