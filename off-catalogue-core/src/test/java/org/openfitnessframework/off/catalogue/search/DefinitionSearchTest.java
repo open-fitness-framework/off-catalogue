@@ -145,6 +145,11 @@ class DefinitionSearchTest {
     assertThat(included).extracting(DefinitionItem::version).containsExactly("1", "2");
     assertThat(included.get(0).withdrawnAt()).isNotNull();
     assertThat(included.get(1).withdrawnAt()).isNull();
+    // reinstated: listed again, without a withdrawal time
+    withdrawals.reinstate(ALICE.sub(), one);
+    assertThat(ids(all()))
+        .containsExactly("https://a.example/check@1", "https://a.example/check@2");
+    assertThat(search.page(all(), null, 100).items().get(0).withdrawnAt()).isNull();
   }
 
   @Test
