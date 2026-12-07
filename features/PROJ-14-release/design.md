@@ -89,3 +89,12 @@ No. This feature is build and release automation.
 - **Decision:** push, attestations and GitHub Release in one job | **Alternative:** separate jobs as in off-engine | **Trade-off:** a re-run repeats the approval and the attestations, but write rights stay in one job as the spec requires (AC-15) (2026-12-07)
 - **Decision:** the next-snapshot pull request's checks are started by the maintainer (close and reopen) | **Alternative:** a personal access token or a GitHub App secret | **Trade-off:** one manual click per release instead of a long-lived secret (2026-12-07)
 - **Decision:** the `X.Y` tag moves only if no higher patch of the line exists | **Alternative:** always move it | **Trade-off:** one registry lookup, but EC-6 holds even for a late patch of an old line (2026-12-07)
+
+## Implementation
+- Built as planned: `.github/workflows/release.yml` with the jobs `prepare`, `checks` (Java 21 and 25), `image`, `dry-run`, `environment-check`, `publish` and `next-snapshot`, and the scripts in `scripts/release/` with 43 unit tests.
+- The workflow starts on **every** tag (not only `v*`), so that the tag forms of EC-4 (`1.2.3` included) fail visibly in the first job instead of starting nothing.
+- Registry lookups (`registry`, `resolve-mode`) talk to the registry API directly with the run's token. GHCR answers "denied" for a package that does not exist yet; before the first release this counts as "not published" with a warning, and the publishing job checks again with write rights right before the push.
+- The image SBOM is read from the tested OCI archive (`image-sbom`), so the SBOM that is attested and attached is the one inside the published image.
+- The JAR SBOM is built with the reactor (`-pl off-catalogue-server -am`), because a clean CI runner has no installed core module.
+- The publishing job logs in with `docker login`: the attestation steps push with Docker's credentials, and skopeo reads them too.
+- Next-snapshot PR: opened with the run's token; its checks are started by closing and reopening it (runbook). The repository setting "Allow GitHub Actions to create and approve pull requests" is needed and listed as a human step in `docs/operations.md` section 11.
