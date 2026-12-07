@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to the OFF Catalogue (OFC) are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release is prepared with
+`scripts/release/prepare <version>`, which needs a section `## [<version>]` here (runbook "Release" in
+`docs/operations.md`).
+
+## [Unreleased]
+
+### Added
+- PROJ-1: Conventions check of the operations setup.
+- PROJ-2: CI on Java 21 and 25, the image (`Dockerfile`, `ofc serve`, `ofc migrate`) and the test environment with PostgreSQL and MinIO (`deploy/compose.test.yml`) with E2E tests.
+- PROJ-3: Health check: `/livez`, `/readyz` and `/health` with the components `db`, `storage` and `gateway-jwks`, version and commit.
+- PROJ-4: Artifact store and pinned retrieval: bytes in PostgreSQL and the blob store (S3, filesystem), `/artifacts/sha256/{hex}`, resolution by id and digest.
+- PROJ-5: Gateway authentication, publisher provenance and id ownership: gateway JWT and JWKS, publisher role and label, `GET /v1/publisher`, operator commands `ofc ownership reassign` and `ofc publisher pseudonymise`.
+- PROJ-6: Publication of profiles and assertion definitions: validation with off-core, resolvable pins, immutable versions.
+- PROJ-7: Report ingest: strict JWS and credential structure, signature check against the issuer's JWKS with the network controls of Section 13, equivocation flag.
+- PROJ-8: Indexes and search API: snapshot binding, requirements (definitions with parameters), purposes, definitions used.
+- PROJ-9: Issuer directory: `GET /v1/issuers` with the JWKS link, keys used and report count.
+- PROJ-14: Release of a versioned `linux/amd64` image to GHCR with SBOM and build provenance, and a GitHub Release with the runnable JAR and `SHA256SUMS`.
+- PROJ-16: Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations) with size limits and a media-type allowlist per type.
+
+[Unreleased]: https://github.com/open-fitness-framework/off-catalogue/commits/main
