@@ -59,7 +59,7 @@ echo "== reproducibility"
 scripts/release/check-reproducible
 
 echo "== SBOM of the runnable JAR"
-./mvnw -B -q -pl off-catalogue-server org.cyclonedx:cyclonedx-maven-plugin:makeBom
+./mvnw -B -q -pl off-catalogue-server -am org.cyclonedx:cyclonedx-maven-plugin:makeBom
 out="$ROOT/target/release-dry-run"
 mkdir -p "$out"
 cp off-catalogue-server/target/ofc.jar "$out/ofc-$version.jar"
