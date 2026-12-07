@@ -13,7 +13,7 @@
 - **Libraries (runtime):**
   - `org.open-fitness-framework:off-core` (released versions from Maven Central only; 0.1.0 at `/init`): strict JSON, the model and validation of reports, profiles and definitions, JCS, digests, `ArtifactRef`, JWS parsing and signature verification;
   - Jackson 3 (`tools.jackson`), the generation off-core uses; no Jackson 2 on the classpath;
-  - Javalin 7 (brings Jetty 12), jte with Javalin's jte rendering support, picocli;
+  - Javalin 7 (brings Jetty 12), jte (templates precompiled by `jte-maven-plugin`, rendered directly with `gg.jte.TemplateEngine`; Javalin's rendering plugin is not needed), picocli;
   - PostgreSQL JDBC driver, HikariCP, JDBI 3 (core and SQL object API), Flyway (loaded only by `ofc migrate`);
   - AWS SDK for Java v2, `s3` with the `url-connection-client` HTTP client (no Netty, no Apache client), path-style access configurable, checksum calculation `WHEN_REQUIRED` for compatibility with S3-compatible stores; the client is created on first use;
   - the JDK's networking (`java.net` sockets and `javax.net.ssl`) for issuer and gateway JWKS, in the fetcher of PROJ-5 (`…catalogue.fetch`), with the network controls of Section 13 (HTTPS only, except plain HTTP for the gateway JWKS from a host on the allowlist (PROJ-5); resolved addresses checked and private, loopback and link-local addresses blocked unless allowlisted; the connection goes to the checked address; redirect, size and time limits). Not the JDK `HttpClient`: it cannot be pinned to the checked address (PROJ-5 design);
@@ -59,7 +59,10 @@ off-catalogue-core/                             domain, storage and database acc
 off-catalogue-server/                           Javalin adapter, openapi.yaml, pages, DCAT, `ofc` commands; builds the runnable JAR
   src/main/jte/                                 page templates
   src/main/resources/static/                    CSS, fonts (with OFL license), favicon
+off-catalogue-examples/                         the example environment's helper of PROJ-11 (not published)
+off-catalogue-preview/                          the factory preview: embedded PostgreSQL + the examples + `ofc serve` (PROJ-15, not published)
 off-catalogue-e2e/                              end-to-end tests against BASE_URL and the performance run (not published)
+scripts/pages/                                  accessibility (axe-core) and HTML (Nu checker) check of the pages, run by the `e2e` command (PROJ-15)
 deploy/compose.test.yml                         OFC + PostgreSQL + MinIO for CI (PROJ-2)
 deploy/compose.perf.yml                         overlay for the performance run: PostgreSQL settings, plan logging (PROJ-10)
 Dockerfile                                      image (PROJ-2)
@@ -78,4 +81,4 @@ Dockerfile                                      image (PROJ-2)
 
 ## Commands
 
-Defined in `.factory/setup.json`: `install`, `checks` (including the platform checks `delivery-config` and `workflows`; PROJ-2 adds `dockerfile` and `compose-test`) and `e2e` (from PROJ-2). `preview` is `false` until the pages feature adds a preview with embedded PostgreSQL and the filesystem store.
+Defined in `.factory/setup.json`: `install`, `checks` (including the platform checks `delivery-config` and `workflows`; PROJ-2 adds `dockerfile` and `compose-test`) and `e2e` (from PROJ-2). `preview` (PROJ-15) runs `scripts/preview.sh`: the module `off-catalogue-preview` (`target/ofc-preview.jar`, built by `install`) starts embedded PostgreSQL in a temporary folder, runs the migrations, stores the core specification examples vendored by PROJ-11 directly through the core (definitions and profiles through the publication checks, the reports signed at start as in PROJ-11 and ingested with an issuer key lookup that answers from the examples' public keys, each example's trust policy as a `configuration` artifact) and then runs `ofc serve` on `$PORT` on all interfaces with the filesystem store and without a gateway. As root it starts as the user `nobody`, because PostgreSQL refuses to run as root. The preview module is never part of the image and is not published.
