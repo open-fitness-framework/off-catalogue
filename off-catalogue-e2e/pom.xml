@@ -115,6 +115,46 @@
         </plugins>
       </build>
     </profile>
+    <!--
+      The 1M performance run (PROJ-10): builds the image from the working copy (or takes PERF_IMAGE),
+      starts the test environment with the docker command and writes target/perf/summary.md and
+      summary.json. Runs even with -DskipTests, which skips the other modules' tests:
+      ./mvnw -B -Pperformance -pl off-catalogue-e2e -am -DskipTests verify
+      (docs/operations.md, "Performance run")
+    -->
+    <profile>
+      <id>performance</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>performance</id>
+                <goals>
+                  <goal>integration-test</goal>
+                  <goal>verify</goal>
+                </goals>
+                <configuration>
+                  <includes>
+                    <include>**/perf/PerformanceRunIT.java</include>
+                  </includes>
+                  <failIfNoTests>true</failIfNoTests>
+                  <skip>false</skip>
+                  <skipTests>false</skipTests>
+                  <skipITs>false</skipITs>
+                  <!-- Progress on the console, not only in the report file -->
+                  <redirectTestOutputToFile>false</redirectTestOutputToFile>
+                  <forkedProcessExitTimeoutInSeconds>60</forkedProcessExitTimeoutInSeconds>
+                  <argLine>-Xmx3g -XX:+UseParallelGC</argLine>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
   </profiles>
 
 </project>
