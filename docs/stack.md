@@ -26,7 +26,7 @@
   - PostgreSQL integration tests on **embedded PostgreSQL** (`io.zonky.test:embedded-postgres`), because the factory's job container has no Docker daemon; no Testcontainers;
   - `BlobStore` contract tests: against `FileBlobStore` everywhere, against MinIO in the CI test environment;
   - `off-catalogue-e2e`: end-to-end tests against `BASE_URL` (the built image with PostgreSQL and MinIO from `deploy/compose.test.yml`); every response is validated against `openapi.yaml`; test keys (issuers, gateway) are generated at test time, never committed;
-  - performance tests (`off-catalogue-e2e`, CI job `performance`): 1 million synthetic reports seeded with `COPY`; `EXPLAIN` must show no sequential scan on the report tables (hard gate); the p95 budgets of the PRD as a second, more generous gate; the OFC container runs with a 512 MB limit and its idle RSS must stay ≤ 256 MB.
+  - performance run (PROJ-10, `off-catalogue-e2e`, `PerformanceRunIT`, Maven profile `performance`): **not** part of every build and never run on pull requests. It runs when started by hand on any branch (workflow `performance`, or locally with Docker: `./mvnw -B -Pperformance -pl off-catalogue-e2e -am -DskipTests verify`) and in every release and manually started release dry run, with the image to be published, before the approval (`release.yml`); a failure there publishes nothing. It seeds 1 million reports generated from a fixed seed with `COPY` (the seeded rows are checked against the rows the API stores, AC-5), fails on any sequential scan on a catalogue table in the plans PostgreSQL logs during the measurements (hard gate), measures the four p95 budgets of the PRD (above twice the budget fails; only on a GitHub-hosted runner), and checks 16 concurrent clients against the 512 MB limit and the idle RSS ≤ 256 MB after start and after load. The per-feature `EXPLAIN` tests on 100,000 rows in embedded PostgreSQL stay the guard in every build. Details: `docs/operations.md`, runbook "Performance run".
 - **Quality:**
   - Spotless with google-java-format (pinned as in off-core);
   - Error Prone + NullAway (JSpecify mode);
@@ -36,7 +36,7 @@
   - actionlint for workflows; hadolint for the `Dockerfile` (from PROJ-2);
   - reproducible JARs (`project.build.outputTimestamp`).
 - **Package manager / build:** Maven via the Maven Wrapper (`./mvnw`), versions of all libraries and plugins as properties in the parent POM. `.java-version` (`21`) tells the factory-pipelines checks and E2E steps which JDK to set up; keep it equal to `maven.compiler.release` (the enforcer fails the build if they differ).
-- **Image:** `Dockerfile` in the repo root: Eclipse Temurin 21 JRE, non-root user, build arguments `GIT_COMMIT` and `APP_VERSION`, JVM sized by `-XX:MaxRAMPercentage`. Default command `ofc serve`; `ofc migrate` runs from the same image. Published as `ghcr.io/open-fitness-framework/off-catalogue` (amd64).
+- **Image:** `Dockerfile` in the repo root: Eclipse Temurin 21 JRE, non-root user, build arguments `GIT_COMMIT` and `APP_VERSION`, JVM sized by `-XX:MaxRAMPercentage=60`, G1 with `-XX:G1PeriodicGCInterval=30000`, `-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30` and `MALLOC_ARENA_MAX=2` so the idle RSS returns below 256 MB after load (PROJ-10). Default command `ofc serve`; `ofc migrate` runs from the same image. Published as `ghcr.io/open-fitness-framework/off-catalogue` (amd64).
 - **Dependency updates:** Dependabot (Maven, GitHub Actions, Docker).
 - **Hosting:** none in this project (see `docs/operations.md`). Delivered as the OCI image on GHCR; it runs in the combined OFE + OFC + OVA deployment.
 - **License:** Apache License 2.0. The web fonts (Bricolage Grotesque, Schibsted Grotesk) are under the SIL Open Font License 1.1, shipped with their license.
@@ -59,8 +59,9 @@ off-catalogue-core/                             domain, storage and database acc
 off-catalogue-server/                           Javalin adapter, openapi.yaml, pages, DCAT, `ofc` commands; builds the runnable JAR
   src/main/jte/                                 page templates
   src/main/resources/static/                    CSS, fonts (with OFL license), favicon
-off-catalogue-e2e/                              end-to-end and performance tests against BASE_URL (not published)
+off-catalogue-e2e/                              end-to-end tests against BASE_URL and the performance run (not published)
 deploy/compose.test.yml                         OFC + PostgreSQL + MinIO for CI (PROJ-2)
+deploy/compose.perf.yml                         overlay for the performance run: PostgreSQL settings, plan logging (PROJ-10)
 Dockerfile                                      image (PROJ-2)
 ```
 
