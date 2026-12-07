@@ -410,7 +410,8 @@ jobs:
       - name: Push the tested image (X.Y.Z, and X.Y if it is the highest patch; no latest)
         run: |
           command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
-          printf '%s' "$REGISTRY_TOKEN" | skopeo login ghcr.io -u "$REGISTRY_USER" --password-stdin >/dev/null
+          # docker's credentials: skopeo reads them too, and the attestation steps push with them
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin >/dev/null
           verify() {
             local found
             found=$(scripts/release/registry digest "$IMAGE_NAME" "$1")
