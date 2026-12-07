@@ -53,6 +53,33 @@ Here `ofc.env` holds the settings above, with the `…_FILE` settings pointing i
 
 The runnable JAR `ofc-X.Y.Z.jar` of each GitHub Release runs the same commands with Java 21 or later: `java -jar ofc-X.Y.Z.jar serve`.
 
+## Example environment: the specification's examples
+
+`deploy/compose.examples.yml` starts an OFC that already holds the core worked examples of the [OFF specification](https://github.com/open-fitness-framework/off-specification) (`spec/0.3/examples/` at commit `6caf96d`, vendored unchanged in [`vendor/off-specification/`](vendor/off-specification/SOURCE.md)), for the OVA's tests and for demos. From a checkout of this repository, with an OFC image:
+
+```sh
+IMAGE=ghcr.io/open-fitness-framework/off-catalogue:X.Y.Z \
+  docker compose -f deploy/compose.examples.yml up -d
+docker compose -f deploy/compose.examples.yml logs -f loader   # ends with "loader: done: …"
+curl -fsS http://localhost:8080/v1/profiles
+```
+
+The one-off `loader` exits `0` once everything is published; then the OFC answers on `http://localhost:8080`. If port `8080` is taken, set `OFC_EXAMPLES_PORT` (e.g. `OFC_EXAMPLES_PORT=8180`). Running the loader again is safe (every answer is an identical re-submission): `docker compose -f deploy/compose.examples.yml run --rm loader`. Stop and remove everything with `docker compose -f deploy/compose.examples.yml down -v`.
+
+It holds 12 assertion definitions, 3 profiles and 7 reports of 6 issuers, from three examples with six documented requests:
+
+| Example | Documented requests (`vendor/off-specification/examples/…`) |
+|---|---|
+| Appendix A: building heights for 3D city modelling | `appendix-a/request.json` |
+| Guide "Checking INSPIRE conformity of a road network" | `inspire-road-network/requests/2026-03-23-geobasis-tn-ro.json`, `…/2026-05-15-geobasis-tn-ro.json` |
+| Guide "Selecting orthoimagery for tree-vitality training data" | `tree-vitality-orthoimagery/requests/2026-11-16-a.json`, `…/2026-11-16-b.json`, `…/2026-11-27-a.json` |
+
+Next to the OFC, PostgreSQL and MinIO it runs an issuer host that serves each example issuer's public key at its issuer URI (e.g. `https://validator.example/issuer`) over HTTPS with a certificate of a throwaway test CA, and a test gateway whose key is generated at every start. The reports are signed when they are loaded, with the specification's published `TEST-ONLY` keys and deterministic signatures (RFC 6979), so they have exactly the digests the requests pin.
+
+**For testing only.** The keys are public test keys and the gateway hands out publisher tokens to anything on the environment's network: never put real data into this environment and never expose it.
+
+A request builder finds a request's inputs like this: the profile with `GET /v1/profiles?purpose=…`, its definitions with `GET /v1/artifacts/resolve?id=…&digest=…`, the reports with `GET /v1/reports?assetId=…` (keeping those whose `validFrom` is at or before the request's `evaluatedAt`) and `GET /v1/reports?snapshotId=…&profile=…&profileDigest=…`. The examples refer to reports and profiles by location ids such as `https://geoqa.example/reports/2026-0311.jwt` or `https://profiles.example.org/building-heights/1.0.0.json`, while the OFC holds documents under their own `id` (the credential `id`, the profile `id`). Resolvers therefore fetch such report and profile refs **by digest**: `GET /artifacts/sha256/<digest>`. Definition refs use the definition `id` and resolve by id and digest. The OFC lists reports as candidates; what an evaluator makes of them is decided by its own trust policy.
+
 ## Verify a release
 
 Every release has build provenance and SBOM attestations, made by the release workflow of this repository. Verify them with the [GitHub CLI](https://cli.github.com/):

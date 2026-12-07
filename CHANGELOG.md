@@ -22,5 +22,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release
 - PROJ-12: Withdrawal and legal deletion: `PUT`/`DELETE /v1/artifacts/sha256/{hex}/withdrawal` hides an artifact from search (`withdrawn=include` shows it, with `withdrawnAt`); operator commands `ofc artifact delete` (tombstone, `410`/`409 ARTIFACT_DELETED`, every S3 object version removed) and `ofc artifact lift-deletion`.
 - PROJ-14: Release of a versioned `linux/amd64` image to GHCR with SBOM and build provenance, and a GitHub Release with the runnable JAR and `SHA256SUMS`.
 - PROJ-16: Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations) with size limits and a media-type allowlist per type.
+- PROJ-11: The specification examples end to end: Appendix A and the INSPIRE road network and tree-vitality guides vendored unchanged, a reusable example environment (`deploy/compose.examples.yml`) that loads them through the API, and discovery checks for their six documented requests in CI.
 
 [Unreleased]: https://github.com/open-fitness-framework/off-catalogue/commits/main
