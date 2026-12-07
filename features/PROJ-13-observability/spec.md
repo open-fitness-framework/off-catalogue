@@ -35,7 +35,7 @@
 
 **Request ids and access log**
 - [ ] AC-7: Given a request with an `X-Request-Id` of 1 to 128 characters from `[A-Za-z0-9._-]`, then that value is the request id; otherwise the OFC generates one. Every log line of the request carries it as `requestId`, and the response has it in `X-Request-Id`.
-- [ ] AC-8: Given a request, then `http.request` is logged with `method`, `route` (the route template, e.g. `/artifacts/sha256/{hex}`, never the concrete path or query string), `status`, `code` (the problem code, when there is one) and `durationMs`: at `DEBUG` for `GET` and `HEAD`, at `INFO` for `POST`.
+- [ ] AC-8: Given a request, then `http.request` is logged with `method`, `route` (the route template, e.g. `/artifacts/sha256/{hex}`, never the concrete path or query string), `status`, `code` (the problem code, when there is one) and `durationMs`: at `DEBUG` for reads (`GET`, `HEAD` and the public `POST /v1/reports/search`), at `INFO` for writes (uploads, publications and ingests).
 
 **Event catalogue and redaction**
 - [ ] AC-9: Given `docs/operations.md`, then it has the event catalogue: every event that `ofc serve` and the `ofc` commands log, with its level and fields, including those of PROJ-4 to PROJ-7 and PROJ-16; a test fails if the code logs an event the catalogue does not list.
@@ -82,4 +82,5 @@
 - JSON lines with `ts`, `level`, `event`, `requestId`, `publisher` and typed event fields; the commands log the same to stderr and keep stdout for results (2026-12-06).
 - Unexpected errors (`500`) log the full stack trace, accepting that exception messages may contain data, because a `500` without a trace cannot be diagnosed; expected refusals log only their code (2026-12-06).
 - `X-Request-Id` is taken over or generated and returned, so that gateway and OFC logs can be matched; `http.request` is `DEBUG` for reads and `INFO` for writes, because reads are public and high-volume and the gateway keeps an access log (2026-12-06).
+- The level of `http.request` follows read vs. write, not the HTTP method: the public `POST /v1/reports/search` of PROJ-8 is a read and logs at `DEBUG`; searches stay visible in `ofc_http_requests_total` (answer on #43, 2026-12-07).
 - Metrics off by default, on a management port the gateway does not route; labels only from fixed sets, so that cardinality stays bounded and no identity or id leaks into metrics (2026-12-06).
