@@ -277,6 +277,11 @@ final class ObservedCatalogue implements AutoCloseable {
     }
 
     @Override
+    public void delete(Sha256 digest) {
+      delegate.delete(digest);
+    }
+
+    @Override
     public void checkAccess() {
       delegate.checkAccess();
     }

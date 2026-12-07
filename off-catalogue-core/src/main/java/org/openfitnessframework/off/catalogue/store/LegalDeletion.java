@@ -124,25 +124,31 @@ public final class LegalDeletion {
         });
     Tombstone tombstone = outcome.tombstone();
     if (outcome.alreadyDeleted()) {
-      LOG.info(
-          "artifact.deletion_completed digest={} artifactType={} deletedAt={} reason={}",
-          digest,
-          tombstone.type().specName(),
-          tombstone.deletedAt(),
-          tombstone.reason().category());
+      LOG.atInfo()
+          .setMessage("artifact.deletion_completed")
+          .addKeyValue("digest", digest.toString())
+          .addKeyValue("artifactType", tombstone.type().specName())
+          .addKeyValue("deletedAt", tombstone.deletedAt().toString())
+          .addKeyValue("reason", tombstone.reason().category())
+          .log();
     } else {
-      LOG.info(
-          "artifact.deleted digest={} artifactType={} deletedAt={} reason={}",
-          digest,
-          tombstone.type().specName(),
-          tombstone.deletedAt(),
-          tombstone.reason().category());
+      LOG.atInfo()
+          .setMessage("artifact.deleted")
+          .addKeyValue("digest", digest.toString())
+          .addKeyValue("artifactType", tombstone.type().specName())
+          .addKeyValue("deletedAt", tombstone.deletedAt().toString())
+          .addKeyValue("reason", tombstone.reason().category())
+          .log();
     }
     if (!tombstone.type().inDatabase()) {
       try {
         blobStore.delete(digest);
       } catch (BlobStoreUnavailableException e) {
-        LOG.error("artifact.deletion_incomplete digest={} cause=\"{}\"", digest, e.getMessage());
+        LOG.atError()
+            .setMessage("artifact.deletion_incomplete")
+            .addKeyValue("digest", digest.toString())
+            .addKeyValue("cause", e.getMessage())
+            .log();
         throw new BytesNotRemovedException(tombstone, e);
       }
     }
@@ -222,7 +228,10 @@ public final class LegalDeletion {
           handle.createUpdate(WithdrawalQueries.DELETE_TOMBSTONE).bind(0, digest.hex()).execute();
           return tombstone;
         });
-    LOG.info("artifact.deletion_lifted digest={}", digest);
+    LOG.atInfo()
+        .setMessage("artifact.deletion_lifted")
+        .addKeyValue("digest", digest.toString())
+        .log();
     return lifted;
   }
 }

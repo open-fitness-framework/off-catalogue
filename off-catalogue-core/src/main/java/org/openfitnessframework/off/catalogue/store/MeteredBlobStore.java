@@ -8,8 +8,9 @@ import org.openfitnessframework.off.catalogue.metrics.CatalogueMetrics;
 
 /**
  * A {@link BlobStore} that counts its operations in {@code ofc_blob_store_operations_total}:
- * operation {@code put}, {@code open}, {@code exists} or {@code check}; result {@code created},
- * {@code exists}, {@code found}, {@code not_found}, {@code success} or {@code failure}.
+ * operation {@code put}, {@code open}, {@code exists}, {@code delete} or {@code check}; result
+ * {@code created}, {@code exists}, {@code found}, {@code not_found}, {@code success} or {@code
+ * failure}.
  */
 public final class MeteredBlobStore implements BlobStore, AutoCloseable {
 
@@ -48,6 +49,18 @@ public final class MeteredBlobStore implements BlobStore, AutoCloseable {
     boolean exists = counted("exists", () -> delegate.exists(digest));
     count("exists", exists ? "found" : "not_found");
     return exists;
+  }
+
+  @Override
+  public void delete(Sha256 digest) {
+    Boolean unused =
+        counted(
+            "delete",
+            () -> {
+              delegate.delete(digest);
+              return Boolean.TRUE;
+            });
+    count("delete", CatalogueMetrics.SUCCESS);
   }
 
   @Override
