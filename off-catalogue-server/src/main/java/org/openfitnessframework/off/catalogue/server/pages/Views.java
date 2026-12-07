@@ -411,6 +411,9 @@ public final class Views {
    * @param definitionDigest the definition digest value
    * @param definitionHref the definition's page
    * @param parameters the parameters as indented JSON
+   * @param result what the record found, as plain text: the value with its type and unit, the
+   *     outcome of a test, the execution status (empty when the record states none)
+   * @param details the record's details as indented JSON, or null when it has none
    */
   public record StatementRow(
       @Nullable String id,
@@ -418,7 +421,13 @@ public final class Views {
       String definitionId,
       String definitionDigest,
       String definitionHref,
-      String parameters) {}
+      String parameters,
+      List<Member> result,
+      @Nullable String details) {
+    public StatementRow {
+      result = List.copyOf(result);
+    }
+  }
 
   /**
    * An evidence or method ref of a report.

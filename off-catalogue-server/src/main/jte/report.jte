@@ -45,7 +45,7 @@
 @else
 <div class="table-wrap">
 <table>
-<thead><tr><th scope="col">Record</th><th scope="col">Definition</th><th scope="col">Parameters</th></tr></thead>
+<thead><tr><th scope="col">Record</th><th scope="col">Definition</th><th scope="col">Parameters</th><th scope="col">Result</th></tr></thead>
 <tbody>
 @for(var s : page.statements())
 <tr>
@@ -56,6 +56,27 @@
 </td>
 <td data-label="Definition"><a class="mono" href="${s.definitionHref()}">${s.definitionId()}</a><br><span class="mono small">sha-256:${s.definitionDigest()}</span></td>
 <td data-label="Parameters"><pre>${s.parameters()}</pre></td>
+<td data-label="Result">
+@if(s.result().isEmpty() && s.details() == null)
+–
+@else
+@if(!s.result().isEmpty())
+<dl class="result">
+@for(var m : s.result())
+<dt>${m.label()}</dt>
+@if(m.mono())
+<dd class="mono">${m.value()}</dd>
+@else
+<dd>${m.value()}</dd>
+@endif
+@endfor
+</dl>
+@endif
+@if(s.details() != null)
+<details><summary>details</summary><pre>${s.details()}</pre></details>
+@endif
+@endif
+</td>
 </tr>
 @endfor
 </tbody>

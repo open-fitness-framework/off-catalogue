@@ -419,6 +419,29 @@ class PagesTest {
   }
 
   @Test
+  void statementsShowWhatTheyFoundAsPlainText() throws Exception {
+    String test = catalogue.get("/reports/" + catalogue.positive).body();
+    assertThat(test)
+        .contains("<th scope=\"col\">Result</th>", "<dt>outcome</dt>", "<dd>earl:passed</dd>");
+    String measurement = catalogue.get("/reports/" + catalogue.odd).body();
+    assertThat(measurement)
+        .contains("<dt>value</dt>", "<dd>0.973 (decimal)</dd>")
+        .contains("<dt>unit</dt>", "<dd class=\"mono\">http://qudt.org/vocab/unit/UNITLESS</dd>")
+        .contains("<dt>executionStatus</dt>", "<dd>completed</dd>")
+        .contains("<summary>details</summary>", "\"rasterCount\": \"1312\"");
+  }
+
+  @Test
+  void aReportCloseToOneMebibyteIsShownInFull() throws Exception {
+    HttpResponse<String> response = catalogue.get("/reports/" + catalogue.large);
+    assertThat(response.statusCode()).isEqualTo(200);
+    String page = response.body();
+    // the readable view and the details both show the whole payload, up to its last member
+    assertThat(page).contains(PageCatalogue.LARGE_END).contains("\"limitations\": []");
+    assertThat(page.length()).isGreaterThan(2 * PageCatalogue.LARGE_FILLER);
+  }
+
+  @Test
   void equivocatingVariantsLinkEachOther() throws Exception {
     String a = catalogue.get("/reports/" + catalogue.variantA).body();
     String b = catalogue.get("/reports/" + catalogue.variantB).body();

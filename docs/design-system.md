@@ -61,7 +61,7 @@
 | `/profiles`, `/profiles/<hex>` | profiles (filters `purpose`, `definition`), a profile with its requirements, versions and a "Reports for a snapshot" form |
 | `/definitions`, `/definitions/<hex>` | assertion definitions (filters `kind`, `prefix`), a definition with its parameter schema, versions and the profiles that pin it |
 | `/issuers`, `/issuers/entry?issuer=<uri>` | the issuer directory (filter `prefix`), an issuer with its keys |
-| `/reports`, `/reports/<hex>` | report search (the filters of `GET /v1/reports`), a report with its binding, statements, refs and readable payload |
+| `/reports`, `/reports/<hex>` | report search (the filters of `GET /v1/reports`), a report with its binding, statements (with what each found, as plain text), refs and readable payload |
 | `/digests/<hex>` | any other held artifact (method, schema, schema bundle, codelist, configuration, evidence) |
 | `/static/…` | CSS, fonts with their licences, logo mark |
 | `/dcat` | the DCAT 3 description of the catalogue and its API (JSON-LD, or Turtle when `Accept` prefers `text/turtle`) |
