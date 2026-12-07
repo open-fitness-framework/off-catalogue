@@ -19,6 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release
 - PROJ-7: Report ingest: strict JWS and credential structure, signature check against the issuer's JWKS with the network controls of Section 13, equivocation flag.
 - PROJ-8: Indexes and search API: snapshot binding, requirements (definitions with parameters), purposes, definitions used.
 - PROJ-9: Issuer directory: `GET /v1/issuers` with the JWKS link, keys used and report count.
+- PROJ-10: Performance run at 1 million reports (plan gate, p95 budgets, concurrent phase within 512 MB, idle memory) in every release and by hand, also locally with Docker; recommended PostgreSQL settings in `docs/operations.md`; the image returns unused heap when idle (G1 periodic collection, tight free-heap ratios, `MALLOC_ARENA_MAX=2`).
 - PROJ-12: Withdrawal and legal deletion: `PUT`/`DELETE /v1/artifacts/sha256/{hex}/withdrawal` hides an artifact from search (`withdrawn=include` shows it, with `withdrawnAt`); operator commands `ofc artifact delete` (tombstone, `410`/`409 ARTIFACT_DELETED`, every S3 object version removed) and `ofc artifact lift-deletion`.
 - PROJ-14: Release of a versioned `linux/amd64` image to GHCR with SBOM and build provenance, and a GitHub Release with the runnable JAR and `SHA256SUMS`.
 - PROJ-16: Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations) with size limits and a media-type allowlist per type.
