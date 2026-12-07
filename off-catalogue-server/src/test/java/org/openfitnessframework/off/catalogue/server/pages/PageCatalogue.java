@@ -107,6 +107,7 @@ final class PageCatalogue implements AutoCloseable {
   final String variantA;
   final String variantB;
   final String odd;
+  final String large;
   final String unlabelledDefinition;
 
   /** A clock that moves one second on every read, so that stored times differ. */
@@ -266,7 +267,17 @@ final class PageCatalogue implements AutoCloseable {
             ODD_ISSUER,
             "https://issuer.test/r/odd",
             SearchFixtures.Subject.of(ASSET, "s2"),
-            record("m", MEASURE, measure, "{}", "earl:passed"));
+            measurement("m", measure, "0.973", "1312"));
+    // EC-4: a report whose JWS is close to 1 MiB; LARGE_END marks the end of its payload
+    String filler = "x".repeat(LARGE_FILLER);
+    large =
+        report(
+            ingest,
+            oddKey,
+            ODD_ISSUER,
+            "https://issuer.test/r/large",
+            SearchFixtures.Subject.of(ASSET, "s3"),
+            measurement("big", measure, "1", filler + LARGE_END));
 
     // PROJ-12: a withdrawn definition version and two legal deletions
     Withdrawals withdrawals = new Withdrawals(pool, clock);
@@ -311,6 +322,30 @@ final class PageCatalogue implements AutoCloseable {
       throw new IllegalStateException("digest");
     }
     return hex;
+  }
+
+  /** The size of the filler that brings the large report's JWS close to 1 MiB. */
+  static final int LARGE_FILLER = 760_000;
+
+  /** The text at the end of the large report's details. */
+  static final String LARGE_END = "end-of-large-report";
+
+  /** A measurement record with a decimal value, its unit and the execution status. */
+  private static String measurement(
+      String id, String definitionDigest, String value, String detail) {
+    return "{\"id\":\""
+        + id
+        + "\",\"kind\":\"measurement\",\"definition\":{\"id\":\""
+        + MEASURE
+        + "\",\"digest\":{\"algorithm\":\"sha-256\",\"value\":\""
+        + definitionDigest
+        + "\"}},\"parameters\":{},\"executionStatus\":\"completed\","
+        + "\"value\":{\"type\":\"decimal\",\"value\":\""
+        + value
+        + "\",\"unit\":\"http://qudt.org/vocab/unit/UNITLESS\"},"
+        + "\"details\":{\"rasterCount\":\""
+        + detail
+        + "\"},\"evidence\":[\"log\"],\"limitations\":[]}";
   }
 
   private static String report(

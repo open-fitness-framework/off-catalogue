@@ -105,6 +105,12 @@ dl.meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   dl.meta dd { margin-bottom: var(--space-3); }
 }
 
+/* Results of a report's statements: plain text, no outcome colours */
+dl.result { margin: 0; }
+dl.result dt { color: var(--ink-muted); font-weight: 500; font-size: 13px; }
+dl.result dd { margin: 0 0 var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+td details summary { cursor: pointer; }
+
 /* Tables */
 .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }

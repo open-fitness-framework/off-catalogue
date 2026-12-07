@@ -626,7 +626,9 @@ public final class PageRoutes {
               String.valueOf(text(pin, "id")),
               pinHex,
               urls.url("/definitions/" + pinHex),
-              indented(record.path("parameters"))));
+              indented(record.path("parameters")),
+              result(record),
+              record.path("details").isMissingNode() ? null : indented(record.path("details"))));
     }
     List<Views.RefRow> refs = new ArrayList<>();
     JsonNode method = report.path("assessment").path("method");
@@ -678,6 +680,47 @@ public final class PageRoutes {
             info.equivocation(),
             variants,
             moreVariants));
+  }
+
+  /**
+   * What an assertion record found, as the record states it: the value with its type and unit, the
+   * members of the result (the outcome of a test), the execution status. Plain text, no judgement.
+   */
+  static List<Views.Member> result(JsonNode record) {
+    List<Views.Member> members = new ArrayList<>();
+    JsonNode value = record.path("value");
+    if (value.isObject()) {
+      JsonNode inner = value.path("value");
+      if (!inner.isMissingNode()) {
+        String type = text(value, "type");
+        String shown = inner.isString() ? inner.asString() : JSON.writeValueAsString(inner);
+        members.add(
+            new Views.Member("value", type == null ? shown : shown + " (" + type + ")", false));
+      }
+      String unit = text(value, "unit");
+      if (unit != null) {
+        members.add(new Views.Member("unit", unit, true));
+      }
+    } else if (!value.isMissingNode()) {
+      members.add(new Views.Member("value", scalar(value), false));
+    }
+    JsonNode result = record.path("result");
+    if (result.isObject()) {
+      for (var entry : result.properties()) {
+        members.add(new Views.Member(entry.getKey(), scalar(entry.getValue()), false));
+      }
+    } else if (!result.isMissingNode()) {
+      members.add(new Views.Member("result", scalar(result), false));
+    }
+    String status = text(record, "executionStatus");
+    if (status != null) {
+      members.add(new Views.Member("executionStatus", status, false));
+    }
+    return members;
+  }
+
+  private static String scalar(JsonNode node) {
+    return node.isString() ? node.asString() : JSON.writeValueAsString(node);
   }
 
   private static void time(List<Views.Member> times, String label, @Nullable String value) {

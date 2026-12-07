@@ -19,13 +19,13 @@
 - ✅ AC-8: `400` (refused filter, bad digest, missing issuer), `404` (unknown digest, unknown issuer), `410` with `deletedAt` and the reason category, each as an HTML error page with the problem code; the API still answers problem JSON (`PagesTest`). One wording fix during QA (B-2).
 - ✅ AC-9: a withdrawn digest's page shows the "withdrawn" chip and `withdrawnAt`; list items with "Include withdrawn" and the versions table carry the chip.
 - ✅ AC-10: "Published by" with the label; nothing without a label; no `sub` on any page (`PagesTest`).
-- ✅ AC-11: no "verified", "valid", "trusted" or "fit" in the visible text of any page; outcomes are plain text; the report list says that results are candidates.
+- ✅ AC-11: no "verified", "valid", "trusted" or "fit" in the visible text of any page; outcomes and values are plain text without colours (the report page's Result column); the report list says that results are candidates.
 - ✅ AC-12: home page paragraph, report search (`snapshotId`, `assetId`, `digest`, `digestKind`) to `/reports`, links to the four lists.
 - ✅ AC-13: profile list and page: id, version, name, purpose, `storedAt`, requirements with linked definition, parameters as JSON, condition as text, other versions, "Reports for a snapshot" form with the profile and its digest, download link.
 - ✅ AC-14: definition list and page: id, version, name, kind, texts, value type and unit, parameter schema as JSON, versions, the profiles that pin it, a link to its reports, download link.
 - ✅ AC-15: issuer list and page: URI, `lastReportAt`, `reportCount`, JWKS link, first and last report, kids table, link to its reports, "implies no trust".
 - ✅ AC-16: report list with snapshot, issuer, times, the equivocation note and, with a profile, the matched requirement ids.
-- ✅ AC-17: report page: id, linked issuer, kid, binding, times, statements with linked definitions, method and evidence refs (linked when held), the escaped indented payload with its label, download link; equivocating variants link each other.
+- ✅ AC-17: report page: id, linked issuer, kid, binding, times, statements with linked definitions and what each found (value with type and unit, the outcome of a test, the execution status, the details; rework after acceptance round 1, finding F-1), method and evidence refs (linked when held), the escaped indented payload with its label, download link; equivocating variants link each other.
 - ✅ AC-18: `/digests/<hex>` for other types shows type, media type, size, `storedAt`, ids, label, withdrawal state and download; report, profile and definition digests answer `303`.
 - ✅ AC-19: `/dcat`: `dcat:Catalog` with title, description, homepage, `dct:conformsTo` OFF 0.3 and one `dcat:service`; the `dcat:DataService` with `endpointURL` and `endpointDescription`; no dataset; JSON-LD and Turtle parse with RDF4J and are isomorphic; absolute URLs with a base URL, relative without (`DcatViewTest`).
 - ✅ AC-20: the five settings in the footer; name, URL and e-mail as `dct:publisher` and `dcat:contactPoint`; unset shows nothing; an invalid value makes `ofc serve` exit `2` naming the setting (`OperatorSettingsTest`, `OfcTest`, `DcatViewTest`).
@@ -38,7 +38,7 @@
 - ✅ EC-1: `<script>` and `<img onerror>` in a stored definition are shown as text.
 - ✅ EC-2: ids and digests wrap (`overflow-wrap: anywhere`); one column below 720 px (screenshot at 375 px).
 - ✅ EC-3: an issuer URI with `?` and `&` and percent-encoded non-ASCII characters is percent-encoded in links and found exactly. The OFC refuses issuers with raw non-ASCII characters at ingest, so such an issuer cannot appear.
-- ✅ EC-4: the payload is decoded in full (reports are at most 1 MiB, one at a time); not load-tested.
+- ✅ EC-4: `PagesTest.aReportCloseToOneMebibyteIsShownInFull` ingests a report whose JWS is close to 1 MiB (above 1,000,000 bytes, the limit is 1,048,576) and checks that its page answers 200 and shows the payload up to its last member; reports are decoded one at a time.
 - ✅ EC-5: a profile pinning a deleted definition keeps the pin; its link answers `410`.
 - ✅ EC-6: equivocating variants link each other.
 - ✅ EC-7: a method ref whose digest is not held is shown as id and digest without a link.
