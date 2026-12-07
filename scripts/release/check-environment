@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Checks that the GitHub environment of the publishing job requires a reviewer (PROJ-14 AC-9).
+
+    scripts/release/check-environment [<name>]
+
+<name> defaults to "release". Reads GITHUB_REPOSITORY, GITHUB_API_URL (default
+https://api.github.com) and GITHUB_TOKEN. Fails unless the environment exists and has a
+"required reviewers" rule with at least one reviewer. GitHub would otherwise create the
+environment without protection when the publishing job first uses it, and publish without
+approval.
+"""
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from release_lib import fail
+
+HOW = (
+    "Set it up in Settings -> Environments: environment 'release', 'Required reviewers' with the "
+    "maintainer, deployment branches and tags limited to tags 'v*' (docs/operations.md, runbook "
+    "'Release'). Then re-run the workflow. Nothing was published"
+)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("name", nargs="?", default="release")
+    args = parser.parse_args()
+    repository = os.environ.get("GITHUB_REPOSITORY") or fail("GITHUB_REPOSITORY is not set")
+    api = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    url = f"{api}/repos/{repository}/environments/{urllib.parse.quote(args.name)}"
+    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            environment = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            fail(f"the environment '{args.name}' does not exist. {HOW}")
+        fail(f"could not read the environment '{args.name}' (HTTP {error.code}); re-run the workflow")
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        fail(f"could not read the environment '{args.name}': {error}; re-run the workflow")
+
+    reviewers = []
+    for rule in environment.get("protection_rules") or []:
+        if rule.get("type") == "required_reviewers":
+            for entry in rule.get("reviewers") or []:
+                reviewer = entry.get("reviewer") or {}
+                reviewers.append(f"{entry.get('type', '?')} {reviewer.get('login') or reviewer.get('slug') or '?'}")
+    if not reviewers:
+        fail(f"the environment '{args.name}' has no required reviewer. {HOW}")
+    print(f"environment '{args.name}': required reviewers {', '.join(reviewers)}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
