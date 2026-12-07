@@ -13,7 +13,7 @@ Next free ID: PROJ-17
 | PROJ-5 | Gateway authentication, publisher provenance and id ownership: gateway JWT and JWKS, publisher role and label, `GET /v1/publisher`, operator commands for reassignment and pseudonymisation | Product | Done | [PROJ-5-gateway-auth-ownership](PROJ-5-gateway-auth-ownership/) |
 | PROJ-6 | Profile and definition publication: off-core validation, resolvable pins, immutable versions | Product | Done | [PROJ-6-profile-definition-publication](PROJ-6-profile-definition-publication/) |
 | PROJ-7 | Report ingest: strict JWS and credential structure, issuer JWKS signature check with Section 13 controls and cache, equivocation flag | Product | Done | [PROJ-7-report-ingest](PROJ-7-report-ingest/) |
-| PROJ-8 | Indexes and search API: snapshot binding, requirements (definitions with parameters), purposes, definitions used | Product | Planned | [PROJ-8-indexes-search](PROJ-8-indexes-search/) |
+| PROJ-8 | Indexes and search API: snapshot binding, requirements (definitions with parameters), purposes, definitions used | Product | Done | [PROJ-8-indexes-search](PROJ-8-indexes-search/) |
 | PROJ-9 | Issuer directory: issuers from stored reports with their JWKS link, keys used and report count, `GET /v1/issuers` | Product | Done | [PROJ-9-issuer-directory](PROJ-9-issuer-directory/) |
 | PROJ-10 | Performance at scale: 1M-report data set, `EXPLAIN` gate, latency budgets, memory limits | Product | Roadmap | |
 | PROJ-11 | Specification guides end to end: the OVA request builder's scenarios served by the OFC alone | Product | Roadmap | |
