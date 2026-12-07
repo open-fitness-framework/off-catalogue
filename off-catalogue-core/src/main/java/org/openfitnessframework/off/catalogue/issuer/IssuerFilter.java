@@ -99,7 +99,7 @@ public record IssuerFilter(Kind kind, @Nullable String value) {
    * @param prefix the prefix
    * @return the exclusive upper bound, or null if there is none
    */
-  static @Nullable String upperBound(String prefix) {
+  public static @Nullable String upperBound(String prefix) {
     int[] codePoints = prefix.codePoints().toArray();
     int length = codePoints.length;
     while (length > 0 && codePoints[length - 1] == Character.MAX_CODE_POINT) {

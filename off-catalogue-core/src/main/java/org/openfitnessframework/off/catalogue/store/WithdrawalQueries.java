@@ -35,6 +35,11 @@ final class WithdrawalQueries {
     "UPDATE profile_definition SET withdrawn_at = ? WHERE digest = ?"
   };
 
+  /** The withdrawal mark on the published version of a definition (PROJ-15): time, digest. */
+  static final String[] MARK_DEFINITION = {
+    "UPDATE published_version SET withdrawn_at = ? WHERE digest = ?"
+  };
+
   /** Which of the given definition digests are withdrawn. */
   static final String WITHDRAWN_OF =
       "SELECT digest FROM artifact_withdrawal WHERE digest = ANY(?::text[])";
