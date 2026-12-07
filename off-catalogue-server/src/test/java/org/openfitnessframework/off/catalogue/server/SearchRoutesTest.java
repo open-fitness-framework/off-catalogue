@@ -159,7 +159,8 @@ class SearchRoutesTest {
     SearchRoutes routes =
         new SearchRoutes(new ReportSearch(pool), new ProfileSearch(pool), PublicUrls.relative());
     app =
-        CatalogueServer.create("127.0.0.1", 0, () -> true, OpenApiDocument.load(), routes::register)
+        CatalogueServer.create(
+                "127.0.0.1", 0, TestHealth.alwaysReady(), OpenApiDocument.load(), routes::register)
             .start();
     seed();
   }
