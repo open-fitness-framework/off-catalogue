@@ -20,7 +20,7 @@ Next free ID: PROJ-17
 | PROJ-12 | Withdrawal and legal deletion: reversible withdrawal from search by owner or first publisher (`withdrawn=include`), withdrawn definitions refused in new profiles, operator deletion that keeps only a tombstone (`410`) and can be lifted | Product | Done | [PROJ-12-withdrawal-legal-deletion](PROJ-12-withdrawal-legal-deletion/) |
 | PROJ-13 | Application observability: JSON logs with request ids and an event catalogue, `/metrics` on a management port | Product | Done | [PROJ-13-observability](PROJ-13-observability/) |
 | PROJ-14 | Release: versioned image on GHCR (tag, checks and E2E on the built image, approval, SBOM and provenance, GitHub Release) | Product | Done | [PROJ-14-release](PROJ-14-release/) |
-| PROJ-15 | Read-only pages and DCAT view: profiles, definitions (with `GET /v1/definitions`), issuers and reports as lists and detail pages, a service-only DCAT catalog, optional operator details, a preview with the specification examples | Product | Planned | [PROJ-15-pages-dcat](PROJ-15-pages-dcat/) |
+| PROJ-15 | Read-only pages and DCAT view: profiles, definitions (with `GET /v1/definitions`), issuers and reports as lists and detail pages, a service-only DCAT catalog, optional operator details, a preview with the specification examples | Product | Done | [PROJ-15-pages-dcat](PROJ-15-pages-dcat/) |
 | PROJ-16 | Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations): upload limits, media-type allowlist | Product | Done | [PROJ-16-artifact-upload](PROJ-16-artifact-upload/) |
 
 **Build order:**
