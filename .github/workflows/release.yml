@@ -136,7 +136,7 @@ jobs:
       - name: SBOM of the runnable JAR
         if: ${{ matrix.java == '21' }}
         run: |
-          ./mvnw -B -q -pl off-catalogue-server org.cyclonedx:cyclonedx-maven-plugin:makeBom
+          ./mvnw -B -q -pl off-catalogue-server -am org.cyclonedx:cyclonedx-maven-plugin:makeBom
           mkdir -p dist
           cp off-catalogue-server/target/ofc.jar "dist/ofc-$VERSION.jar"
           cp off-catalogue-server/target/ofc-sbom.json "dist/ofc-$VERSION.cdx.json"

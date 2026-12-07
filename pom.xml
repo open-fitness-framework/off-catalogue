@@ -278,7 +278,7 @@
         <!--
           SBOM of the runnable JAR (PROJ-14): runtime dependencies of off-catalogue-server, written
           to off-catalogue-server/target/ofc-sbom.json. Not bound to a phase; the release workflow
-          runs ./mvnw -pl off-catalogue-server org.cyclonedx:cyclonedx-maven-plugin:makeBom
+          runs ./mvnw -pl off-catalogue-server -am org.cyclonedx:cyclonedx-maven-plugin:makeBom
         -->
         <plugin>
           <groupId>org.cyclonedx</groupId>
