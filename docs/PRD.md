@@ -41,7 +41,7 @@ An issuer directory, read-only web pages and a DCAT view complete v1. The featur
   - a profile whose definitions cannot be resolved;
   - a changed profile or definition without a new version;
   - a new version or digest under an id owned by another publisher.
-- The OVA request builder can fetch everything it needs for the scenarios of the three published guides from the OFC alone.
+- The OVA request builder can fetch everything it needs for the scenarios of Appendix A and the two core-only guides (INSPIRE road network, tree-vitality orthoimagery) from the OFC alone. The clinical-trial guide needs extensions E1, E2 and E4 and is out of scope for v1 (PROJ-11).
 - With 1 million reports in the catalogue, on the CI runner (p95, server-side):
   - search by snapshot binding: ≤ 50 ms;
   - search by a set of requirements: ≤ 200 ms;
