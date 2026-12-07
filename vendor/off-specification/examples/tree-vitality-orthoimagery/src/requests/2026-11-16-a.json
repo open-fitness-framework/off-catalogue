@@ -1,0 +1,43 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "EvaluationRequest",
+  "id": "https://canopy.example/evaluations/2026-11-16-a",
+  "subject": {
+    "assetId": "https://geodata.example/dop20-rgbi/harz",
+    "representationId": "https://geodata.example/dop20-rgbi/harz/cog",
+    "snapshotId": "https://geodata.example/dop20-rgbi/harz/snapshots/2026-02",
+    "digestKind": "manifest",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "d52ed0df78a40aeff05eb63d31d7b5da41d178b6561557554ffe0f6c96edf532"
+    }
+  },
+  "scope": {
+    "kind": "whole"
+  },
+  "purpose": "https://fhai.example/purposes/tree-vitality-model-training",
+  "profile": {
+    "id": "https://fhai.example/profiles/tree-vitality-training-harz-west/1.0.0.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:profile.json"
+    }
+  },
+  "trustPolicy": {
+    "id": "https://canopy.example/policies/imagery/4.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:trust-policy.json"
+    }
+  },
+  "evaluatedAt": "2026-11-16T08:00:00Z",
+  "reportResources": [
+    {
+      "id": "https://geodata.example/off/reports/dop20-harz-2026-02-qa.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "@digest:reports/geodata-dop20-harz-2026-02-qa.jwt"
+      }
+    }
+  ]
+}

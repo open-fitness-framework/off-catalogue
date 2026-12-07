@@ -1,0 +1,85 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "TrustPolicy",
+  "id": "https://inspire-coordination.example/policies/geoportal-listing",
+  "version": "2",
+  "trustedIssuers": [
+    {
+      "issuer": "https://geoqa.example/issuer",
+      "keys": [
+        {
+          "id": "https://geoqa.example/issuer#2026",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "RZLnlO2DkDuSmL5dQKUSqC0mLdPYcWipf7HpisV8FqE",
+            "y": "9YK74p9qu1UR34QaF0X2ieeIfGggAUaszqWMfhTV63A"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.inspire-community.example/xsd-validity/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "414c0daf6fad95a49ad5dafe5d401274dba7a5ae2d2a2f03a0af318f10a7b563"
+          }
+        },
+        {
+          "id": "https://defs.inspire-community.example/link-node-connectivity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "e264670d9a78f55776445ee55ce5a38c5833c605798c4b9e705feb68d6163b18"
+          }
+        },
+        {
+          "id": "https://defs.inspire-community.example/link-sequence-continuity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "ea7bad45275f39979ed6a23cb5d1c2581da839a15f0e0683f1708b24b6b1b4f7"
+          }
+        },
+        {
+          "id": "https://defs.inspire-community.example/network-property-population/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "6a9186f177ad09ee15d1e79938c70c9bd7a5160c82e9b46419885d144c15b9b2"
+          }
+        }
+      ]
+    },
+    {
+      "issuer": "https://netqa.example/issuer",
+      "keys": [
+        {
+          "id": "https://netqa.example/issuer#bot-1",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "uCS40q9OCA4KBYhy2cpKGLaOLm0595lgd8zp0isnleA",
+            "y": "kkB4omD1NNLcaCIeidwQrqTF6BpO-3c1n28ZehgkxGA"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.inspire-community.example/link-node-connectivity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "e264670d9a78f55776445ee55ce5a38c5833c605798c4b9e705feb68d6163b18"
+          }
+        },
+        {
+          "id": "https://defs.inspire-community.example/link-sequence-continuity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "ea7bad45275f39979ed6a23cb5d1c2581da839a15f0e0683f1708b24b6b1b4f7"
+          }
+        }
+      ]
+    }
+  ],
+  "maxAssessmentAgeSeconds": 31536000
+}

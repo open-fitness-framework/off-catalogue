@@ -1,0 +1,148 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "FitnessDecision",
+  "id": "https://inspire-coordination.example/decisions/2026-05-15-geobasis-tn-ro",
+  "request": {
+    "id": "https://inspire-coordination.example/evaluations/2026-05-15-geobasis-tn-ro.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:requests/2026-05-15-geobasis-tn-ro.json"
+    }
+  },
+  "evaluator": {
+    "id": "https://inspire-coordination.example/agent/off-evaluator",
+    "version": "1.4.0"
+  },
+  "decidedAt": "2026-05-15T07:00:07Z",
+  "evaluationStatus": "completed",
+  "result": "FIT",
+  "requirementResults": [
+    {
+      "id": "schema",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0514",
+          "assertion": "schema",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "reasons": [
+            "SUBJECT_MISMATCH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "link-node",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0514",
+          "assertion": "linkNode",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "reasons": [
+            "SUBJECT_MISMATCH"
+          ]
+        },
+        {
+          "report": "https://netqa.example/reports/geobasis-tn-ro-2026-03",
+          "reasons": [
+            "SUBJECT_MISMATCH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sequences",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0514",
+          "assertion": "sequences",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "reasons": [
+            "SUBJECT_MISMATCH"
+          ]
+        },
+        {
+          "report": "https://netqa.example/reports/geobasis-tn-ro-2026-03",
+          "reasons": [
+            "SUBJECT_MISMATCH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "road-class",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0514",
+          "assertion": "roadClass",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "reasons": [
+            "SUBJECT_MISMATCH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "form-of-way",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0514",
+          "assertion": "formOfWay",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "reasons": [
+            "SUBJECT_MISMATCH"
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "limitations": [
+    "Submitted-only evidence set; no discovery was performed by the evaluator.",
+    "No revocation channel was checked."
+  ]
+}

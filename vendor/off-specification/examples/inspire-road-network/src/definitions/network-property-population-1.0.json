@@ -1,0 +1,65 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.inspire-community.example/network-property-population/1.0",
+  "version": "1.0.0",
+  "kind": "measurement",
+  "name": "Population of a codelist-valued network property on links",
+  "assessedProperty": "Whether every link of a network carries exactly one whole-link network property of a given type whose value is a code of a pinned codelist.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "linkType",
+      "propertyType",
+      "valueProperty",
+      "codelist"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "linkType": {
+        "type": "string"
+      },
+      "propertyType": {
+        "type": "string"
+      },
+      "valueProperty": {
+        "type": "string"
+      },
+      "codelist": {
+        "type": "object",
+        "required": [
+          "id",
+          "digest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "interpretation": "The denominator is the number of features of linkType. The numerator is the number of those links that are referenced, through networkRef without linear referencing or with a linear reference covering the whole link, by exactly one feature of propertyType, and whose valueProperty is a code URI contained in the pinned codelist release. The value is numerator divided by denominator, truncated downward to six decimal places. In type names, the prefix tn-ro denotes http://inspire.ec.europa.eu/schemas/tn-ro/4.0.",
+  "indeterminateCases": [
+    "The snapshot contains no feature of linkType: inconclusive, no value.",
+    "The codelist release cannot be read: error, no value.",
+    "Property features cannot be associated with links because networkRef targets cannot be resolved for more than 1 % of property features: inconclusive, no value."
+  ],
+  "valueType": "decimal",
+  "unit": "http://qudt.org/vocab/unit/UNITLESS",
+  "range": {
+    "minimum": "0",
+    "maximum": "1"
+  },
+  "requiredDetails": {
+    "links": "Number of links (denominator), as an integer string.",
+    "populated": "Number of links counted in the numerator, as an integer string.",
+    "missing": "Number of links referenced by no property feature of propertyType, as an integer string.",
+    "invalidCode": "Number of links whose single whole-link property has a value outside the codelist, as an integer string.",
+    "multipleOrPartial": "Number of links with more than one property feature of propertyType, or only partial coverage, as an integer string."
+  },
+  "dimension": "https://defs.inspire-community.example/dimensions/domain-consistency"
+}

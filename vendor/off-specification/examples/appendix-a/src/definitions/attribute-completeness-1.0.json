@@ -1,0 +1,37 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.example.org/off/attribute-completeness/1.0",
+  "version": "1.0.0",
+  "kind": "measurement",
+  "name": "Attribute completeness",
+  "assessedProperty": "Share of eligible records whose named attribute is present and non-null.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "attribute"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "attribute": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "interpretation": "The denominator is the number of eligible records; the numerator is the number of those records whose attribute is present and non-null. The value is numerator divided by denominator, truncated downward to 12 decimal places (Section 7.3).",
+  "indeterminateCases": [
+    "The snapshot contains no eligible record (zero denominator): inconclusive, no value.",
+    "The attribute cannot be read from the records: error, no value."
+  ],
+  "valueType": "decimal",
+  "unit": "http://qudt.org/vocab/unit/UNITLESS",
+  "range": {
+    "minimum": "0",
+    "maximum": "1"
+  },
+  "requiredDetails": {
+    "eligibleRecords": "Number of eligible records (denominator), as an integer string.",
+    "presentRecords": "Number of eligible records with a present, non-null value (numerator), as an integer string."
+  }
+}

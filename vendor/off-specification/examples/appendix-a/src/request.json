@@ -1,0 +1,43 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "EvaluationRequest",
+  "id": "https://city.example/evaluations/2026-11-28-1",
+  "subject": {
+    "assetId": "https://data.city.example/buildings",
+    "representationId": "https://data.city.example/buildings/geopackage",
+    "snapshotId": "https://data.city.example/buildings/snapshots/2026-11-01",
+    "digestKind": "content",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "94cb6a728b545adccb461ebb4f34088002a6dd57160f4e8203c07e1f11ad0df6"
+    }
+  },
+  "scope": {
+    "kind": "whole"
+  },
+  "purpose": "https://purposes.example.org/3d-city-model",
+  "profile": {
+    "id": "https://profiles.example.org/building-heights/1.0.0.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:profile.json"
+    }
+  },
+  "trustPolicy": {
+    "id": "https://city.example/policies/off/3.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:trust-policy.json"
+    }
+  },
+  "evaluatedAt": "2026-11-28T12:00:00Z",
+  "reportResources": [
+    {
+      "id": "https://validator.example/reports/2026-0042.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "@digest:report.jwt"
+      }
+    }
+  ]
+}

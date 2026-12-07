@@ -1,0 +1,28 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.eo-fitness.example/ground-sample-distance/1.0",
+  "version": "1.0.0",
+  "kind": "measurement",
+  "name": "Ground sample distance",
+  "assessedProperty": "The largest nominal ground sample distance (pixel size on the ground) of any raster in the snapshot.",
+  "parameterSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "interpretation": "For every raster of the snapshot, take the nominal ground sample distance in metres from its georeferencing, the larger of the two pixel dimensions. The value is the largest over all rasters, as a decimal string in metres without rounding.",
+  "indeterminateCases": [
+    "A raster has no georeferencing from which the pixel size can be read: inconclusive, no value.",
+    "The snapshot contains no raster: inapplicable, no value."
+  ],
+  "valueType": "decimal",
+  "unit": "http://qudt.org/vocab/unit/M",
+  "range": {
+    "minimum": "0"
+  },
+  "requiredDetails": {
+    "rasterCount": "Number of rasters checked, as an integer string."
+  },
+  "dimension": "https://defs.eo-fitness.example/dimensions/resolution"
+}

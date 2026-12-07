@@ -1,0 +1,116 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "FitnessDecision",
+  "id": "https://canopy.example/decisions/2026-11-27-a",
+  "request": {
+    "id": "https://canopy.example/evaluations/2026-11-27-a.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "0d773c6ccc6bbc886f96d0253ea8561d7d26d4f13a634a6d0659bb23a32d96e0"
+    }
+  },
+  "evaluator": {
+    "id": "https://canopy.example/agent/off-evaluator",
+    "version": "0.3.2"
+  },
+  "decidedAt": "2026-11-27T08:00:05Z",
+  "evaluationStatus": "completed",
+  "result": "FIT",
+  "requirementResults": [
+    {
+      "id": "coverage",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://frsl.example/reports/2026-117",
+          "assertion": "coverage",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "gsd",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geodata.example/off/reports/dop20-harz-2026-02-qa",
+          "assertion": "gsd",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "bands",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geodata.example/off/reports/dop20-harz-2026-02-qa",
+          "assertion": "bands",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "span",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://frsl.example/reports/2026-117",
+          "assertion": "span",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "max-gap",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://frsl.example/reports/2026-117",
+          "assertion": "maxGap",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "representation",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://frsl.example/reports/2026-117",
+          "assertion": "representation",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    }
+  ],
+  "errors": [],
+  "limitations": [
+    "Submitted-only evidence set; no discovery was performed by the evaluator.",
+    "No revocation channel was checked."
+  ]
+}

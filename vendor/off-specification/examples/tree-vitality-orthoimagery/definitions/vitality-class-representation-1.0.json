@@ -1,0 +1,118 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.eo-fitness.example/vitality-class-representation/1.0",
+  "version": "1.0.0",
+  "kind": "measurement",
+  "name": "Representation of tree-vitality classes in qualifying leaf-on imagery",
+  "assessedProperty": "How many field-assessed reference trees of each vitality class are visible in valid pixels of every qualifying leaf-on campaign over the area of interest.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "aoi",
+      "years",
+      "leafOnWindow",
+      "minCampaignCoverage",
+      "referenceInventory"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "aoi": {
+        "type": "object",
+        "required": [
+          "bbox",
+          "crs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "crs": {
+            "const": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+          }
+        }
+      },
+      "years": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          }
+        }
+      },
+      "leafOnWindow": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "pattern": "^[0-1][0-9]-[0-3][0-9]$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^[0-1][0-9]-[0-3][0-9]$"
+          }
+        }
+      },
+      "minCampaignCoverage": {
+        "type": "string"
+      },
+      "referenceInventory": {
+        "type": "object",
+        "required": [
+          "id",
+          "digest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "interpretation": "Determine the qualifying campaigns: leaf-on campaigns in the year range whose valid pixels cover at least minCampaignCoverage of the AOI. For each vitality class, count the reference trees inside the AOI whose crown centre lies on a valid pixel in every qualifying campaign. The value is the smallest of the five counts. bbox is west, south, east, north as decimal strings in the given CRS.",
+  "indeterminateCases": [
+    "No qualifying campaign exists: inconclusive, no value.",
+    "The reference inventory cannot be read or does not use the pinned class scheme: error, no value.",
+    "The snapshot provides no information to determine acquisition dates: inconclusive, no value."
+  ],
+  "valueType": "integer",
+  "unit": "http://qudt.org/vocab/unit/NUM",
+  "range": {
+    "minimum": "0"
+  },
+  "requiredDetails": {
+    "perClass": "Object mapping each class code (\"0\" to \"4\") to its count as an integer string.",
+    "qualifyingCampaigns": "Array of the qualifying campaign identifiers, in the form YYYY-MM."
+  },
+  "dependencies": [
+    {
+      "id": "https://defs.eo-fitness.example/classes/crown-defoliation-5",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "f1be9bec85bb4a541772ea9bb49f82acaf6239f839443752f1a91547b3cc97c3"
+      }
+    }
+  ],
+  "dimension": "https://defs.eo-fitness.example/dimensions/representativeness"
+}

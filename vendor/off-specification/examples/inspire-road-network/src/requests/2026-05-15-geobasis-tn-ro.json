@@ -1,0 +1,57 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "EvaluationRequest",
+  "id": "https://inspire-coordination.example/evaluations/2026-05-15-geobasis-tn-ro",
+  "subject": {
+    "assetId": "https://geobasis.example/inspire/tn-ro",
+    "representationId": "https://geobasis.example/inspire/tn-ro/gml",
+    "snapshotId": "https://geobasis.example/inspire/tn-ro/snapshots/2026-05",
+    "digestKind": "manifest",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "e46cf2f1f6d8f6bba0fb4ef2ae25d0308aa2290e8137276984e660fab941e92e"
+    }
+  },
+  "scope": {
+    "kind": "whole"
+  },
+  "purpose": "https://inspire-community.example/purposes/inspire-tn-ro-publication",
+  "profile": {
+    "id": "https://inspire-community.example/profiles/tn-ro-technical-conformity/1.0.0.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:profile.json"
+    }
+  },
+  "trustPolicy": {
+    "id": "https://inspire-coordination.example/policies/geoportal-listing/2.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:trust-policy.json"
+    }
+  },
+  "evaluatedAt": "2026-05-15T07:00:00Z",
+  "reportResources": [
+    {
+      "id": "https://geoqa.example/reports/2026-0311.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "@digest:reports/geoqa-2026-0311.jwt"
+      }
+    },
+    {
+      "id": "https://netqa.example/reports/geobasis-tn-ro-2026-03.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "@digest:reports/netqa-geobasis-tn-ro-2026-03.jwt"
+      }
+    },
+    {
+      "id": "https://geoqa.example/reports/2026-0514.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "@digest:reports/geoqa-2026-0514.jwt"
+      }
+    }
+  ]
+}

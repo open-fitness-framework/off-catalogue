@@ -1,0 +1,69 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "FitnessProfile",
+  "id": "https://profiles.example.org/building-heights",
+  "version": "1.0.0",
+  "name": "Building heights for 3D city modelling",
+  "purpose": {
+    "id": "https://purposes.example.org/3d-city-model",
+    "description": "Extrude building footprints to a block model of the city."
+  },
+  "requirements": [
+    {
+      "id": "schema",
+      "description": "The snapshot conforms to the buildings schema 2.1.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.example.org/off/schema-conformity/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/schema-conformity-1.0.json"
+          }
+        },
+        "parameters": {
+          "schema": {
+            "id": "https://schemas.example.org/buildings/2.1",
+            "digest": {
+              "algorithm": "sha-256",
+              "value": "8c7d89a497a7ec7fb81ce027b07bd0d9d5776c9e28f279322454345e74d3b51d"
+            }
+          }
+        }
+      },
+      "condition": {
+        "operator": "eq",
+        "expected": {
+          "type": "boolean",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "height-completeness",
+      "description": "At least 98 % of buildings have a height.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.example.org/off/attribute-completeness/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/attribute-completeness-1.0.json"
+          }
+        },
+        "parameters": {
+          "attribute": "height"
+        }
+      },
+      "condition": {
+        "operator": "gte",
+        "expected": {
+          "type": "decimal",
+          "value": "0.98",
+          "unit": "http://qudt.org/vocab/unit/UNITLESS"
+        }
+      },
+      "evidence": {
+        "maxAssessmentAgeSeconds": 31536000
+      }
+    }
+  ]
+}

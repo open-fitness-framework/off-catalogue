@@ -1,0 +1,90 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.eo-fitness.example/aoi-valid-coverage/1.0",
+  "version": "1.0.0",
+  "kind": "measurement",
+  "name": "Valid coverage of the area of interest in the latest leaf-on campaign",
+  "assessedProperty": "Share of the area of interest covered by valid pixels in the latest leaf-on campaign of the given years.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "aoi",
+      "years",
+      "leafOnWindow"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "aoi": {
+        "type": "object",
+        "required": [
+          "bbox",
+          "crs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "crs": {
+            "const": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+          }
+        }
+      },
+      "years": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          }
+        }
+      },
+      "leafOnWindow": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "pattern": "^[0-1][0-9]-[0-3][0-9]$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^[0-1][0-9]-[0-3][0-9]$"
+          }
+        }
+      }
+    }
+  },
+  "interpretation": "A valid pixel is not no-data and is not flagged as cloud, cloud shadow or haze by the cloud-masking procedure the assessment method declares. A leaf-on campaign is an acquisition campaign whose images were all taken within leafOnWindow (MM-DD, inclusive) of a year in the years range. Take the latest leaf-on campaign of the snapshot. The value is the area of the AOI covered by its valid pixels divided by the area of the AOI, computed on the ellipsoid and truncated downward to three decimal places. bbox is west, south, east, north as decimal strings in the given CRS.",
+  "indeterminateCases": [
+    "The snapshot contains no leaf-on campaign in the year range: inconclusive, no value.",
+    "Acquisition dates cannot be determined: inconclusive, no value."
+  ],
+  "valueType": "decimal",
+  "unit": "http://qudt.org/vocab/unit/UNITLESS",
+  "range": {
+    "minimum": "0",
+    "maximum": "1"
+  },
+  "requiredDetails": {
+    "campaign": "Identifier of the latest leaf-on campaign, in the form YYYY-MM.",
+    "aoiAreaKm2": "Area of the AOI in square kilometres, as a decimal string rounded to 0.1 for information.",
+    "validAreaKm2": "Area of the AOI covered by valid pixels in square kilometres, as a decimal string rounded to 0.1 for information."
+  },
+  "dimension": "https://defs.eo-fitness.example/dimensions/completeness"
+}

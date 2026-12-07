@@ -1,0 +1,41 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.eo-fitness.example/band-composition/1.0",
+  "version": "1.0.0",
+  "kind": "test",
+  "name": "Spectral band composition",
+  "assessedProperty": "Whether every raster of the snapshot provides the listed spectral bands.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "bands"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "bands": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "enum": [
+            "coastal",
+            "blue",
+            "green",
+            "red",
+            "red-edge",
+            "nir",
+            "swir1",
+            "swir2"
+          ]
+        }
+      }
+    }
+  },
+  "interpretation": "earl:passed if every raster provides every band listed in bands, identified from its band metadata; earl:failed if at least one raster lacks one of them. Near-infrared (nir) means a band centred between 780 and 900 nm; red, green and blue are the visible bands centred between 620 and 700 nm, 500 and 570 nm, and 440 and 500 nm. Additional bands do not fail the test.",
+  "indeterminateCases": [
+    "Band metadata cannot be read for some raster: earl:cantTell with reason INCONCLUSIVE.",
+    "The snapshot contains no raster: earl:inapplicable."
+  ],
+  "dimension": "https://defs.eo-fitness.example/dimensions/spectral-content"
+}

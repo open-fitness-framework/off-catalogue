@@ -1,0 +1,3 @@
+# Signed example reports are generated when they are loaded and never committed:
+# secret scanners treat any JWS as a token.
+*.jwt
