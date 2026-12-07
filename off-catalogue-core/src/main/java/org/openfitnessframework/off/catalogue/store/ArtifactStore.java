@@ -16,9 +16,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
@@ -265,6 +267,7 @@ public final class ArtifactStore {
           Reason.TOO_LARGE, "A " + candidate.type().specName() + " must not be larger than 1 MiB.");
     }
     Sha256 digest = checkDigest(candidate, md);
+    refuseIfDeleted(digest);
     return persist(candidate, digest, bytes.length, bytes);
   }
 
@@ -279,6 +282,8 @@ public final class ArtifactStore {
         size = new DigestInputStream(content, md).transferTo(out);
       }
       Sha256 digest = checkDigest(candidate, md);
+      // PROJ-12: the bytes of a deleted digest never reach the blob store again
+      refuseIfDeleted(digest);
       Optional<Artifact> existing = find(digest);
       if (existing.isPresent()) {
         // Held already: refuse a different type or media type, otherwise only add the id
@@ -319,6 +324,13 @@ public final class ArtifactStore {
     String location = candidate.type().inDatabase() ? "database" : "blob";
     StoreResult result =
         jdbi.inTransaction(handle -> {
+          // PROJ-12: a deletion of the same digest runs before or after this transaction, never in
+          // between; a deleted digest is never stored again while its tombstone stands
+          lock(handle, digest);
+          Optional<Tombstone> deleted = tombstone(handle, digest);
+          if (deleted.isPresent()) {
+            throw new StoreRejectedException(deleted.get());
+          }
           int inserted =
               handle
                   .createUpdate(ArtifactQueries.INSERT_ARTIFACT)
@@ -523,7 +535,7 @@ public final class ArtifactStore {
             .flatMap(label -> label));
   }
 
-  private static Optional<Artifact> find(Handle handle, Sha256 digest) {
+  static Optional<Artifact> find(Handle handle, Sha256 digest) {
     return handle
         .createQuery(ArtifactQueries.FIND_BY_DIGEST)
         .bind(0, digest.hex())
@@ -608,7 +620,11 @@ public final class ArtifactStore {
           return query
               .map((rs, ctx) ->
                   new ArtifactRef(
-                      id, artifact(rs), rs.getString("publisher_label"), rs.getString("version")))
+                      id,
+                      artifact(rs),
+                      rs.getString("publisher_label"),
+                      rs.getString("version"),
+                      instantOrNull(rs, "withdrawn_at")))
               .list();
         });
     if (rows.size() <= limit) {
@@ -620,12 +636,104 @@ public final class ArtifactStore {
   }
 
   /**
+   * Refuses the bytes of a deleted digest before anything is written.
+   *
+   * @param digest the digest
+   * @throws StoreRejectedException with {@code ARTIFACT_DELETED} if the digest has a tombstone
+   */
+  public void refuseIfDeleted(Sha256 digest) {
+    Optional<Tombstone> deleted = tombstone(digest);
+    if (deleted.isPresent()) {
+      throw new StoreRejectedException(deleted.get());
+    }
+  }
+
+  /**
+   * The tombstone of a legally deleted digest (PROJ-12).
+   *
+   * @param digest the digest
+   * @return the tombstone, or empty if the digest is not deleted
+   */
+  public Optional<Tombstone> tombstone(Sha256 digest) {
+    return jdbi.withHandle(handle -> tombstone(handle, digest));
+  }
+
+  /**
+   * When a digest was withdrawn from search (PROJ-12).
+   *
+   * @param digest the digest
+   * @return the withdrawal time, or empty if the digest is not withdrawn (or not held)
+   */
+  public Optional<Instant> withdrawnAt(Sha256 digest) {
+    return jdbi.withHandle(handle -> withdrawnAt(handle, digest));
+  }
+
+  static Optional<Instant> withdrawnAt(Handle handle, Sha256 digest) {
+    return handle
+        .createQuery(ArtifactQueries.WITHDRAWN_AT)
+        .bind(0, digest.hex())
+        .map((rs, ctx) -> rs.getObject(1, OffsetDateTime.class).toInstant())
+        .findOne();
+  }
+
+  /**
+   * Which of the given digests are withdrawn (PROJ-12: definitions pinned by a new profile).
+   *
+   * @param digests the digests
+   * @return the withdrawn ones
+   */
+  public Set<Sha256> withdrawnAmong(Collection<Sha256> digests) {
+    if (digests.isEmpty()) {
+      return Set.of();
+    }
+    String[] hex = digests.stream().map(Sha256::hex).distinct().toArray(String[]::new);
+    return jdbi.withHandle(handle ->
+        handle
+            .createQuery(WithdrawalQueries.WITHDRAWN_OF)
+            .bindArray(0, String.class, (Object[]) hex)
+            .map((rs, ctx) -> new Sha256(rs.getString(1)))
+            .collect(java.util.stream.Collectors.toSet()));
+  }
+
+  /** Takes the transaction-scoped lock of a digest (store, withdrawal and deletion). */
+  static void lock(Handle handle, Sha256 digest) {
+    handle
+        .createQuery(ArtifactQueries.LOCK_DIGEST)
+        .bind(0, ArtifactQueries.lockKey(digest))
+        .mapTo(Integer.class)
+        .one();
+  }
+
+  static Optional<Tombstone> tombstone(Handle handle, Sha256 digest) {
+    return handle
+        .createQuery(ArtifactQueries.TOMBSTONE)
+        .bind(0, digest.hex())
+        .map((rs, ctx) ->
+            new Tombstone(
+                new Sha256(rs.getString("digest")),
+                ArtifactType.fromSpecName(rs.getString("artifact_type"))
+                    .orElseThrow(
+                        () -> new IllegalStateException("Unknown artifact type in the database.")),
+                rs.getObject("deleted_at", OffsetDateTime.class).toInstant(),
+                DeletionReason.fromCategory(rs.getString("reason"))
+                    .orElseThrow(() ->
+                        new IllegalStateException("Unknown deletion reason in the database."))))
+        .findOne();
+  }
+
+  private static @Nullable Instant instantOrNull(ResultSet rs, String column) throws SQLException {
+    OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+    return value == null ? null : value.toInstant();
+  }
+
+  /**
    * Opens the bytes of an artifact. Bytes from PostgreSQL are read at once (at most 1 MiB); bytes
    * from the blob store are streamed.
    *
    * @param artifact an artifact found by {@link #find}
    * @return the stored bytes; the caller closes the stream
-   * @throws BlobNotFoundException if the blob store has no object for the artifact
+   * @throws BlobNotFoundException if the bytes are gone (no object in the blob store, or the row
+   *     was erased by a legal deletion since the artifact was found)
    * @throws BlobStoreUnavailableException if the blob store cannot be used
    */
   public InputStream open(Artifact artifact) {
@@ -639,7 +747,8 @@ public final class ArtifactStore {
                 .bind(0, artifact.digest().hex())
                 .mapTo(byte[].class)
                 .findOne()
-                .orElseThrow(() -> new IllegalStateException("Artifact content missing.")));
+                // Erased by a legal deletion since it was found (PROJ-12)
+                .orElseThrow(() -> new BlobNotFoundException(artifact.digest())));
     return new ByteArrayInputStream(bytes);
   }
 

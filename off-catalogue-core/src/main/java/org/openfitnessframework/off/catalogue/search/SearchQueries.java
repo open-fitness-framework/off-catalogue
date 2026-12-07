@@ -36,6 +36,12 @@ final class SearchQueries {
    */
   static final String NO_PARALLEL = "SET LOCAL max_parallel_workers_per_gather = 0";
 
+  /**
+   * PROJ-12: hides withdrawn items with a condition on the scanned rows themselves ({@code %s} is
+   * the alias), so that every plan stays the index scan of PROJ-8.
+   */
+  private static final String NOT_WITHDRAWN = "%s.withdrawn_at IS NULL";
+
   private static final String ORDER_R = " ORDER BY r.stored_at DESC, r.digest LIMIT ?";
 
   /** Keyset condition: strictly after the cursor in the order (stored_at DESC, digest). */
@@ -137,6 +143,9 @@ final class SearchQueries {
         where.add(after("r"));
         afterParams(params, cursor);
       }
+      if (!filter.includeWithdrawn()) {
+        where.add(NOT_WITHDRAWN.formatted("r"));
+      }
       List<Object> definitionParams = new ArrayList<>();
       String definition = definition(filter, "d", definitionParams);
       if (definition != null) {
@@ -167,6 +176,9 @@ final class SearchQueries {
         where.add(after("d"));
         afterParams(params, cursor);
       }
+      if (!filter.includeWithdrawn()) {
+        where.add(NOT_WITHDRAWN.formatted("d"));
+      }
       if (keyArray.length > 0) {
         where.add(hasStatement("d"));
         params.add(keyArray);
@@ -187,6 +199,9 @@ final class SearchQueries {
         inner += " AND " + after("s");
         afterParams(params, cursor);
       }
+      if (!filter.includeWithdrawn()) {
+        inner += " AND " + NOT_WITHDRAWN.formatted("s");
+      }
       params.add(fetch);
       params.add(fetch);
       return new Sql(
@@ -198,13 +213,20 @@ final class SearchQueries {
               + " ORDER BY c.stored_at DESC, c.digest LIMIT ?",
           params);
     }
-    String where = "";
+    List<String> where = new ArrayList<>();
     if (cursor != null) {
-      where = " WHERE " + after("r");
+      where.add(after("r"));
       afterParams(params, cursor);
     }
+    if (!filter.includeWithdrawn()) {
+      where.add(NOT_WITHDRAWN.formatted("r"));
+    }
     params.add(fetch);
-    return new Sql("SELECT r.digest, r.stored_at FROM report_entry r" + where + ORDER_R, params);
+    return new Sql(
+        "SELECT r.digest, r.stored_at FROM report_entry r"
+            + (where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where))
+            + ORDER_R,
+        params);
   }
 
   // The page queries below look up each digest of a page by its key. LIMIT 1 (keys) and OFFSET 0
@@ -215,10 +237,10 @@ final class SearchQueries {
       "SELECT x.digest, r.issuer, r.asset_id, r.representation_id, r.snapshot_id, r.digest_kind,"
           + " r.subject_digest_algorithm, r.subject_digest, r.issued_at, r.valid_from,"
           + " r.valid_until, r.assessment_ended_at, r.statement_count, r.id, r.kid,"
-          + " r.equivocation FROM unnest(?::text[]) AS x(digest) CROSS JOIN LATERAL"
+          + " r.equivocation, r.withdrawn_at FROM unnest(?::text[]) AS x(digest) CROSS JOIN LATERAL"
           + " (SELECT e.issuer, e.asset_id, e.representation_id, e.snapshot_id, e.digest_kind,"
           + " e.subject_digest_algorithm, e.subject_digest, e.issued_at, e.valid_from,"
-          + " e.valid_until, e.assessment_ended_at, e.statement_count, p.id, p.kid,"
+          + " e.valid_until, e.assessment_ended_at, e.statement_count, e.withdrawn_at, p.id, p.kid,"
           + " EXISTS (SELECT 1 FROM report o WHERE o.series = p.series"
           + " AND o.payload_jcs <> p.payload_jcs) AS equivocation"
           + " FROM report_entry e JOIN report p ON p.digest = e.digest"
@@ -238,6 +260,10 @@ final class SearchQueries {
           + " (SELECT statement_key FROM report_statement"
           + " WHERE report_statement.digest = x.digest COLLATE \"C\""
           + " AND statement_key = ANY(?::text[]) OFFSET 0) s";
+
+  /** The tombstone of a profile named as filter (PROJ-12). */
+  static final String TOMBSTONE =
+      "SELECT artifact_type, deleted_at, reason FROM artifact_tombstone WHERE digest = ?";
 
   /** Whether the catalogue holds a profile under an id and digest. */
   static final String PROFILE_HELD =
@@ -279,6 +305,9 @@ final class SearchQueries {
         where.add(after("p"));
         afterParams(params, cursor);
       }
+      if (!filter.includeWithdrawn()) {
+        where.add(NOT_WITHDRAWN.formatted("p"));
+      }
       if (definitionKey != null) {
         where.add(
             "EXISTS (SELECT 1 FROM profile_definition d WHERE d.digest = p.digest AND d."
@@ -300,6 +329,9 @@ final class SearchQueries {
       where.add(after("d"));
       afterParams(params, cursor);
     }
+    if (!filter.includeWithdrawn()) {
+      where.add(NOT_WITHDRAWN.formatted("d"));
+    }
     params.add(fetch);
     return new Sql(
         "SELECT DISTINCT d.stored_at, d.digest FROM profile_definition d WHERE "
@@ -310,8 +342,9 @@ final class SearchQueries {
 
   /** The fields of the profiles of a page. */
   static final String PROFILE_DETAILS =
-      "SELECT x.digest, p.id, p.version, p.name, p.purpose_id FROM unnest(?::text[]) AS x(digest)"
-          + " CROSS JOIN LATERAL (SELECT id, version, name, purpose_id FROM profile_entry"
+      "SELECT x.digest, p.id, p.version, p.name, p.purpose_id, p.withdrawn_at"
+          + " FROM unnest(?::text[]) AS x(digest)"
+          + " CROSS JOIN LATERAL (SELECT id, version, name, purpose_id, withdrawn_at FROM profile_entry"
           + " WHERE profile_entry.digest = x.digest COLLATE \"C\" LIMIT 1) p";
 
   /** The definitions of the profiles of a page, in requirement order. */

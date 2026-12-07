@@ -89,7 +89,8 @@ public final class ReportIngest {
    * @return the stored report
    * @throws ReportRefusedException if the report is refused; nothing is stored
    * @throws StoreRejectedException if the store refuses it ({@code DIGEST_MISMATCH}, {@code
-   *     CONFLICTING_TYPE}, {@code CONFLICTING_ID_TYPE}); nothing is stored
+   *     CONFLICTING_TYPE}, {@code CONFLICTING_ID_TYPE}, {@code ARTIFACT_DELETED}); nothing is
+   *     stored
    */
   public Ingested ingest(Publisher publisher, byte[] jws, @Nullable String expectedDigest) {
     Objects.requireNonNull(publisher, "publisher");
@@ -99,6 +100,8 @@ public final class ReportIngest {
           StoreRejectedException.Reason.DIGEST_MISMATCH,
           "The bytes do not match the expected digest.");
     }
+    // PROJ-12: the bytes of a deleted digest are refused before any check or JWKS fetch
+    store.refuseIfDeleted(digest);
     Optional<Ingested> held = held(digest);
     if (held.isPresent()) {
       return held.get();

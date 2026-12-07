@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.index.ProfileIndex;
 import org.openfitnessframework.off.catalogue.ownership.Publisher;
@@ -73,6 +74,7 @@ public final class DocumentPublication {
   public PublicationResult publishDefinition(
       Publisher publisher, byte[] bytes, @Nullable String expectedDigest) {
     Sha256 digest = digest(bytes, expectedDigest);
+    store.refuseIfDeleted(digest);
     Validation<AssertionDefinition> read = AssertionDefinition.read(bytes);
     if (!read.isValid()) {
       throw refused(Reason.INVALID_DEFINITION, read.violations(), "");
@@ -107,6 +109,7 @@ public final class DocumentPublication {
   public PublicationResult publishProfile(
       Publisher publisher, byte[] bytes, @Nullable String expectedDigest) {
     Sha256 digest = digest(bytes, expectedDigest);
+    store.refuseIfDeleted(digest);
     Validation<FitnessProfile> read = FitnessProfile.read(bytes);
     if (!read.isValid()) {
       throw refused(Reason.INVALID_PROFILE, read.violations(), "");
@@ -117,7 +120,8 @@ public final class DocumentPublication {
             profile.id(), profile.version(), profile.name(), profile.purpose().id());
     checkLengths(summary);
     checkBeforeStore(publisher, summary, digest);
-    checkRequirements(profile);
+    // PROJ-12: an identical re-publish of a stored profile is answered as before
+    checkRequirements(profile, store.find(digest).isEmpty());
     // PROJ-8: the search index of the profile, in the store's transaction
     return store(
         publisher,
@@ -174,7 +178,7 @@ public final class DocumentPublication {
     }
   }
 
-  private void checkRequirements(FitnessProfile profile) {
+  private void checkRequirements(FitnessProfile profile, boolean newDigest) {
     List<Requirement> requirements = profile.requirements();
     // Each pinned definition is looked up once, however many requirements pin it (EC-3)
     Map<ArtifactRef, Optional<byte[]>> found = new LinkedHashMap<>();
@@ -195,6 +199,9 @@ public final class DocumentPublication {
           "A requirement pins a definition the catalogue does not hold with that id and digest.",
           unresolved);
     }
+    if (newDigest) {
+      checkNotWithdrawn(requirements);
+    }
     List<DefinitionEntry> entries = new ArrayList<>();
     found.forEach(
         (ref, bytes) -> entries.add(DefinitionEntry.genericOnly(ref, bytes.orElseThrow())));
@@ -207,6 +214,33 @@ public final class DocumentPublication {
     if (!checked.isValid()) {
       throw refused(Reason.INVALID_PROFILE, checked.violations(), "");
     }
+  }
+
+  /** PROJ-12 AC-9: a new profile must not pin a withdrawn definition. */
+  private void checkNotWithdrawn(List<Requirement> requirements) {
+    List<Sha256> pinned = new ArrayList<>();
+    for (Requirement requirement : requirements) {
+      pinned.add(new Sha256(requirement.statement().definition().digest().value()));
+    }
+    Set<Sha256> withdrawn = store.withdrawnAmong(pinned);
+    if (withdrawn.isEmpty()) {
+      return;
+    }
+    List<PublicationViolation> violations = new ArrayList<>();
+    for (int i = 0; i < requirements.size(); i++) {
+      ArtifactRef ref = requirements.get(i).statement().definition();
+      if (withdrawn.contains(pinned.get(i))) {
+        violations.add(
+            new PublicationViolation(
+                Reason.DEFINITION_WITHDRAWN.name(),
+                REQUIREMENTS + i + "/statement/definition",
+                "the definition " + ref.id() + " with this digest is withdrawn"));
+      }
+    }
+    throw new PublicationRejectedException(
+        Reason.DEFINITION_WITHDRAWN,
+        "A requirement pins a definition its publisher has withdrawn.",
+        violations);
   }
 
   private Optional<byte[]> definitionBytes(ArtifactRef ref) {

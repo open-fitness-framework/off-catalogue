@@ -1,6 +1,8 @@
 package org.openfitnessframework.off.catalogue.search;
 
+import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 
 /**
@@ -12,6 +14,7 @@ import org.openfitnessframework.off.catalogue.store.Sha256;
  * @param name the profile {@code name}
  * @param purposeId the profile's {@code purpose.id}
  * @param definitions the distinct definitions its requirements pin, in requirement order
+ * @param withdrawnAt when the profile was withdrawn from search (PROJ-12), or null
  */
 public record ProfileItem(
     Sha256 digest,
@@ -19,7 +22,8 @@ public record ProfileItem(
     String version,
     String name,
     String purposeId,
-    List<DefinitionRef> definitions) {
+    List<DefinitionRef> definitions,
+    @Nullable Instant withdrawnAt) {
 
   /** Copies the list. */
   public ProfileItem {

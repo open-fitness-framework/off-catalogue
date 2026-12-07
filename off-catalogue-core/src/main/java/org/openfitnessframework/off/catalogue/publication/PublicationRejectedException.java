@@ -21,7 +21,9 @@ public final class PublicationRejectedException extends RuntimeException {
     /** A {@code version} longer than 255 characters. */
     VERSION_TOO_LONG,
     /** An {@code id} the catalogue cannot hold: longer than 2048 characters or not RFC 3986. */
-    ID_NOT_ACCEPTED
+    ID_NOT_ACCEPTED,
+    /** A requirement of a new profile pins a withdrawn definition (PROJ-12). */
+    DEFINITION_WITHDRAWN
   }
 
   private final Reason reason;

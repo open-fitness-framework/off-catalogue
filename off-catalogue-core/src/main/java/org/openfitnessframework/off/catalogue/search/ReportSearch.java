@@ -20,7 +20,11 @@ import org.jdbi.v3.core.transaction.TransactionIsolationLevel;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.db.Jdbis;
 import org.openfitnessframework.off.catalogue.index.IndexedStatement;
+import org.openfitnessframework.off.catalogue.store.ArtifactDeletedException;
+import org.openfitnessframework.off.catalogue.store.ArtifactType;
+import org.openfitnessframework.off.catalogue.store.DeletionReason;
 import org.openfitnessframework.off.catalogue.store.Sha256;
+import org.openfitnessframework.off.catalogue.store.Tombstone;
 
 /**
  * The report search (PROJ-8): one keyset page of the reports that match a {@link ReportFilter},
@@ -55,6 +59,7 @@ public final class ReportSearch {
    * @return the page
    * @throws InvalidSearchCursorException if the cursor is malformed or was made for other filters
    * @throws ProfileNotFoundException if the filter names a profile the catalogue does not hold
+   * @throws ArtifactDeletedException if the filter names a legally deleted digest
    */
   public ReportPage page(ReportFilter filter, @Nullable String cursor, int limit) {
     Objects.requireNonNull(filter, "filter");
@@ -106,6 +111,20 @@ public final class ReportSearch {
               .mapTo(Boolean.class)
               .one();
       if (!held) {
+        // PROJ-12: a deleted profile answers with its tombstone, any other with "not found"
+        handle
+            .createQuery(SearchQueries.TOMBSTONE)
+            .bind(0, profileDigest.hex())
+            .map((rs, ctx) ->
+                new Tombstone(
+                    profileDigest,
+                    ArtifactType.fromSpecName(rs.getString("artifact_type")).orElseThrow(),
+                    instant(rs, "deleted_at"),
+                    DeletionReason.fromCategory(rs.getString("reason")).orElseThrow()))
+            .findOne()
+            .ifPresent(tombstone -> {
+              throw new ArtifactDeletedException(tombstone);
+            });
         throw new ProfileNotFoundException();
       }
       List<String> keys = new ArrayList<>();
@@ -225,7 +244,8 @@ public final class ReportSearch {
               row.assessmentEndedAt(),
               statements.getOrDefault(digest, List.of()),
               row.statementCount() > MAX_STATEMENTS,
-              matches));
+              matches,
+              row.withdrawnAt()));
     }
     return items;
   }
@@ -241,7 +261,8 @@ public final class ReportSearch {
       Instant validFrom,
       @Nullable Instant validUntil,
       Instant assessmentEndedAt,
-      int statementCount) {}
+      int statementCount,
+      @Nullable Instant withdrawnAt) {}
 
   private static Row row(ResultSet rs) throws SQLException {
     OffsetDateTime validUntil = rs.getObject("valid_until", OffsetDateTime.class);
@@ -262,10 +283,16 @@ public final class ReportSearch {
         instant(rs, "valid_from"),
         validUntil == null ? null : validUntil.toInstant(),
         instant(rs, "assessment_ended_at"),
-        rs.getInt("statement_count"));
+        rs.getInt("statement_count"),
+        instantOrNull(rs, "withdrawn_at"));
   }
 
   static Instant instant(ResultSet rs, String column) throws SQLException {
     return rs.getObject(column, OffsetDateTime.class).toInstant();
+  }
+
+  static @Nullable Instant instantOrNull(ResultSet rs, String column) throws SQLException {
+    OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+    return value == null ? null : value.toInstant();
   }
 }

@@ -64,4 +64,33 @@ final class IssuerQueries {
           + " VALUES (?, ?, ?, ?, ?) ON CONFLICT (issuer, kid_key) DO UPDATE SET"
           + " first_report_at = LEAST(issuer_kid.first_report_at, EXCLUDED.first_report_at),"
           + " last_report_at = GREATEST(issuer_kid.last_report_at, EXCLUDED.last_report_at)";
+
+  // --- PROJ-12: an issuer recalculated after one of its report rows was erased ---
+
+  /** Whether the series (issuer + id) holds no report any more. */
+  static final String SERIES_IS_EMPTY = "SELECT NOT EXISTS (SELECT 1 FROM report WHERE series = ?)";
+
+  /** First and last storage time of the remaining reports of an issuer. */
+  static final String ISSUER_TIMES =
+      "SELECT min(ingested_at) AS first_at, max(ingested_at) AS last_at FROM report"
+          + " WHERE issuer = ?";
+
+  /** First and last storage time of the remaining reports of an issuer with one key. */
+  static final String KID_TIMES =
+      "SELECT min(ingested_at) AS first_at, max(ingested_at) AS last_at FROM report"
+          + " WHERE issuer = ? AND md5(kid) = md5(?) AND kid = ?";
+
+  static final String UPDATE_ENTRY =
+      "UPDATE issuer_entry SET first_report_at = ?, last_report_at = ?,"
+          + " report_count = report_count - ? WHERE issuer = ?";
+
+  static final String DELETE_ENTRY = "DELETE FROM issuer_entry WHERE issuer = ?";
+
+  static final String UPDATE_KID =
+      "UPDATE issuer_kid SET first_report_at = ?, last_report_at = ?"
+          + " WHERE issuer = ? AND kid_key = ?";
+
+  static final String DELETE_KID = "DELETE FROM issuer_kid WHERE issuer = ? AND kid_key = ?";
+
+  static final String DELETE_KIDS = "DELETE FROM issuer_kid WHERE issuer = ?";
 }

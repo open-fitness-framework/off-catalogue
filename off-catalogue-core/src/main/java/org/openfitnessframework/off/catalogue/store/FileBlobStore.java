@@ -121,6 +121,18 @@ public final class FileBlobStore implements BlobStore {
     return Files.isRegularFile(path(digest));
   }
 
+  @Override
+  public void delete(Sha256 digest) {
+    if (!Files.isDirectory(objects)) {
+      throw new BlobStoreUnavailableException("File blob store directory missing", true, null);
+    }
+    try {
+      Files.deleteIfExists(path(digest));
+    } catch (IOException e) {
+      throw new BlobStoreUnavailableException("File blob store I/O error", false, e);
+    }
+  }
+
   /**
    * Lists the object directory, writes and reads a small probe file in the staging directory and
    * links it into the object directory the way {@link #put} does, under a name no digest can have

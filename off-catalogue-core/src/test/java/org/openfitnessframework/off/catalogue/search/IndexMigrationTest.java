@@ -115,7 +115,8 @@ class IndexMigrationTest {
       for (String table : STORED_TABLES) {
         copy(live, earlier, table);
       }
-      assertThat(Migrations.migrate(earlier)).isEqualTo(1);
+      // V7 and V8 (PROJ-12)
+      assertThat(Migrations.migrate(earlier)).isEqualTo(2);
 
       for (String table : INDEX_TABLES) {
         assertThat(rows(earlier, table)).as(table).isNotEmpty().isEqualTo(rows(live, table));
