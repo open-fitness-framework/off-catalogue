@@ -187,6 +187,60 @@ class ObservabilityTest {
         .anyMatch(n -> n.path("event").asString().equals("artifact.upload_rejected"));
   }
 
+  // --- EC-4 ---
+
+  @Test
+  void aClientThatDisconnectsDuringADownloadGetsAnAccessLineAndNoErrorEvent() throws Exception {
+    byte[] body = new byte[4 * 1024 * 1024];
+    java.util.Arrays.fill(body, (byte) 'a');
+    body[0] = '"';
+    body[body.length - 1] = '"';
+    HttpResponse<byte[]> stored = catalogue.upload("publisher-1", "artifactType=evidence", body);
+    assertThat(stored.statusCode()).isEqualTo(201);
+    String hex = ObservedCatalogue.sha256(body);
+    String id = "disconnect-" + hex.substring(0, 8);
+    lines.clear();
+
+    try (java.net.Socket socket =
+        new java.net.Socket(
+            java.net.InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), catalogue.port())) {
+      socket
+          .getOutputStream()
+          .write(
+              ("GET /artifacts/sha256/"
+                      + hex
+                      + " HTTP/1.1\r\nHost: x\r\nX-Request-Id: "
+                      + id
+                      + "\r\n\r\n")
+                  .getBytes(StandardCharsets.US_ASCII));
+      byte[] start = new byte[1024];
+      assertThat(socket.getInputStream().read(start)).isPositive();
+      assertThat(new String(start, StandardCharsets.US_ASCII)).startsWith("HTTP/1.1 200");
+      socket.setSoLinger(true, 0);
+    }
+
+    @org.jspecify.annotations.Nullable JsonNode access = null;
+    for (int attempt = 0; attempt < 100 && access == null; attempt++) {
+      access =
+          lines.events("http.request").stream()
+              .filter(n -> n.path("requestId").asString().equals(id))
+              .findFirst()
+              .orElse(null);
+      if (access == null) {
+        Thread.sleep(100);
+      }
+    }
+    if (access == null) {
+      throw new AssertionError("no http.request of the aborted download");
+    }
+    assertThat(access.path("status").asInt()).isEqualTo(200);
+    assertThat(access.path("durationMs").isNumber()).isTrue();
+    assertThat(lines.json())
+        .filteredOn(n -> n.path("requestId").asString().equals(id))
+        .noneMatch(n -> n.path("level").asString().equals("ERROR"))
+        .noneMatch(n -> n.path("event").asString().equals("request.failed"));
+  }
+
   // --- AC-4 ---
 
   @Test
