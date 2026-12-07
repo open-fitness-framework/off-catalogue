@@ -2,13 +2,15 @@
 # ci.yml: factory-pipelines pushes images only for deploying environments, and this project has none.
 #
 # - Tag vX.Y.Z pushed on a commit of main: a release. Checks on Java 21 and 25, reproducible JAR,
-#   the linux/amd64 image built once and tested (test environment, E2E tests, image scan). Then the
-#   job "publish" waits for approval in the environment "release" and publishes exactly the tested
-#   image digest (X.Y.Z, X.Y) and the tested JAR with SBOM and provenance attestations, then the
-#   GitHub Release; afterwards a pull request to the next -SNAPSHOT.
+#   the linux/amd64 image built once and tested (test environment, E2E tests, image scan), then the
+#   performance run at 1 million reports with exactly that image (PROJ-10, performance.yml). Then
+#   the job "publish" waits for approval in the environment "release" and publishes exactly the
+#   tested image digest (X.Y.Z, X.Y) and the tested JAR with SBOM and provenance attestations, then
+#   the GitHub Release; afterwards a pull request to the next -SNAPSHOT.
 # - Manual run (dry-run: true) and pull requests that change the release setup: a dry run. The same
 #   checks and image tests; the JAR, the image and the SBOMs are kept as workflow artifacts; no
-#   approval, nothing is pushed, attested or released.
+#   approval, nothing is pushed, attested or released. A manual dry run also runs the performance
+#   run; a dry run started by a pull request does not.
 #
 # Write permissions only in "publish" and "next-snapshot"; every other job only reads.
 # Runbook: docs/operations.md section 10, "Release".
@@ -273,6 +275,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # PROJ-10: the performance run with the tested image, before the approval; a failure stops the
+  # release. Not in dry runs of pull requests (PROJ-14 AC-14), which must stay quick.
+  performance:
+    name: Performance at 1M reports
+    needs: [prepare, image]
+    if: ${{ github.event_name != 'pull_request' }}
+    uses: ./.github/workflows/performance.yml
+    with:
+      image-artifact: image-${{ needs.prepare.outputs.version }}
+      digest: ${{ needs.image.outputs.digest }}
+
   dry-run:
     name: Dry run (nothing published)
     needs: [prepare, checks, image]
@@ -354,7 +367,7 @@ jobs:
 
   publish:
     name: Publish (after approval)
-    needs: [prepare, checks, image, environment-check]
+    needs: [prepare, checks, image, environment-check, performance]
     if: ${{ needs.prepare.outputs.dry-run == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
