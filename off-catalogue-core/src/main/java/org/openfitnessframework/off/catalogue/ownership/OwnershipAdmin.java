@@ -7,6 +7,7 @@ import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.db.Jdbis;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,7 +29,7 @@ public final class OwnershipAdmin {
    * @param uuids source of the random part of pseudonyms
    */
   public OwnershipAdmin(DataSource dataSource, Supplier<UUID> uuids) {
-    this.jdbi = Jdbi.create(dataSource);
+    this.jdbi = Jdbis.create(dataSource);
     this.uuids = Objects.requireNonNull(uuids, "uuids");
   }
 
@@ -65,7 +66,12 @@ public final class OwnershipAdmin {
               .bind(1, id)
               .execute();
         });
-    LOG.info("ownership.reassigned id={} ids={} publisher={}", id, changed, Publisher.quote(to));
+    LOG.atInfo()
+        .setMessage("ownership.reassigned")
+        .addKeyValue("id", id)
+        .addKeyValue("ids", changed)
+        .addKeyValue("newPublisher", to)
+        .log();
     return changed;
   }
 
@@ -91,11 +97,12 @@ public final class OwnershipAdmin {
                     .bind(0, to)
                     .bind(1, from)
                     .execute());
-    LOG.info(
-        "ownership.reassigned ids={} previousPublisher={} publisher={}",
-        changed,
-        Publisher.quote(from),
-        Publisher.quote(to));
+    LOG.atInfo()
+        .setMessage("ownership.reassigned")
+        .addKeyValue("ids", changed)
+        .addKeyValue("previousPublisher", from)
+        .addKeyValue("newPublisher", to)
+        .log();
     return changed;
   }
 
@@ -148,11 +155,12 @@ public final class OwnershipAdmin {
           return new Pseudonymised(ids + provenance == 0 ? null : pseudonym, ids, provenance);
         });
     // Never the erased sub
-    LOG.info(
-        "publisher.pseudonymised pseudonym={} ids={} provenance={}",
-        result.pseudonym() == null ? "none" : result.pseudonym(),
-        result.ids(),
-        result.provenance());
+    LOG.atInfo()
+        .setMessage("publisher.pseudonymised")
+        .addKeyValue("pseudonym", result.pseudonym())
+        .addKeyValue("ids", result.ids())
+        .addKeyValue("provenance", result.provenance())
+        .log();
     return result;
   }
 

@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.store.StoreRejectedException.Reason;
 import org.openfitnessframework.off.catalogue.store.StoreResult.Outcome;
@@ -153,10 +154,8 @@ class OwnershipAndProvenanceTest {
     assertThat(rows()).isEqualTo(before);
     assertThat(logs.list)
         .anySatisfy(e ->
-            assertThat(e.getFormattedMessage())
-                .isEqualTo(
-                    "artifact.store_refused reason=ID_OWNED_BY_ANOTHER_PUBLISHER"
-                        + " publisher=\"bob-sub\""));
+            assertThat(LogEvents.text(e))
+                .isEqualTo("artifact.store_refused reason=ID_OWNED_BY_ANOTHER_PUBLISHER"));
   }
 
   @Test
@@ -337,19 +336,16 @@ class OwnershipAndProvenanceTest {
   }
 
   @Test
-  void everyStoreEventCarriesThePublisher() throws Exception {
+  void storeEventsLeaveThePublisherToTheRequestContext() throws Exception {
+    // PROJ-13: the server's request context adds `publisher` once to every line of a write
     put(ALICE, "profile", "https://example.org/e", "{\"e\":1}");
     put(ALICE, "profile", "https://example.org/e2", "{\"e\":1}");
-    put(new Publisher("we\"ird\\sub", null), "evidence", null, "x");
 
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
-        .anySatisfy(
-            m -> assertThat(m).startsWith("artifact.stored ").endsWith(" publisher=\"alice-sub\""))
-        .anySatisfy(m ->
-            assertThat(m).startsWith("artifact.id_added ").endsWith(" publisher=\"alice-sub\""))
-        .anySatisfy(m -> assertThat(m).endsWith(" publisher=\"we\\\"ird\\\\sub\""))
-        .allSatisfy(m -> assertThat(m).contains(" publisher=\""));
+        .extracting(LogEvents::text)
+        .anySatisfy(m -> assertThat(m).startsWith("artifact.stored "))
+        .anySatisfy(m -> assertThat(m).startsWith("artifact.id_added "))
+        .allSatisfy(m -> assertThat(m).doesNotContain("publisher").doesNotContain("alice-sub"));
   }
 
   @Test

@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.fetch.IssuerJwksFetcher;
+import org.openfitnessframework.off.catalogue.metrics.CatalogueMetrics;
 import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.store.Artifact;
 import org.openfitnessframework.off.catalogue.store.ArtifactIds;
@@ -145,10 +146,12 @@ public final class ReportIngest {
       throw new UncheckedIOException(e);
     }
     if (!equivocation.isEmpty()) {
-      LOG.info(
-          "report.equivocation issuer={} digests={}",
-          IssuerJwksFetcher.describe(issuer),
-          String.join(",", equivocation.get(0)));
+      CatalogueMetrics.REPORT_EQUIVOCATIONS.inc();
+      LOG.atInfo()
+          .setMessage("report.equivocation")
+          .addKeyValue("issuer", IssuerJwksFetcher.describe(issuer))
+          .addKeyValue("digests", List.copyOf(equivocation.get(0)))
+          .log();
     }
     Artifact artifact =
         store.find(result.digest()).orElseThrow(() -> new IllegalStateException("not stored"));

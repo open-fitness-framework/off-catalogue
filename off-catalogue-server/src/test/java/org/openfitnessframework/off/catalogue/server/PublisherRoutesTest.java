@@ -29,6 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.fetch.FetchPolicy;
 import org.openfitnessframework.off.catalogue.fetch.SafeFetcher;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
@@ -179,7 +180,7 @@ class PublisherRoutesTest {
   }
 
   private List<String> events() {
-    return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    return logs.list.stream().map(LogEvents::text).toList();
   }
 
   @Test

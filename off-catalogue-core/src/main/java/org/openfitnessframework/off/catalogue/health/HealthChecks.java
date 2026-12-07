@@ -195,13 +195,14 @@ public final class HealthChecks implements AutoCloseable {
     }
     slot.reportedUp = result.up();
     if (result.up()) {
-      LOG.info("health.component_up component={}", result.name());
+      LOG.atInfo().setMessage("health.component_up").addKeyValue("component", result.name()).log();
     } else {
-      LOG.warn(
-          "health.component_down component={} critical={} error=\"{}\"",
-          result.name(),
-          result.critical(),
-          result.error());
+      LOG.atWarn()
+          .setMessage("health.component_down")
+          .addKeyValue("component", result.name())
+          .addKeyValue("critical", result.critical())
+          .addKeyValue("cause", result.error())
+          .log();
     }
   }
 

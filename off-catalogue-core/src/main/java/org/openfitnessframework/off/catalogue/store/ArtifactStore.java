@@ -23,6 +23,8 @@ import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.db.Jdbis;
+import org.openfitnessframework.off.catalogue.metrics.CatalogueMetrics;
 import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.store.StoreRejectedException.Reason;
 import org.openfitnessframework.off.catalogue.store.StoreResult.Outcome;
@@ -65,7 +67,7 @@ public final class ArtifactStore {
    * @param tempDir directory for blob-type uploads while their digest is computed
    */
   public ArtifactStore(DataSource dataSource, BlobStore blobStore, Clock clock, Path tempDir) {
-    this.jdbi = Jdbi.create(dataSource);
+    this.jdbi = Jdbis.create(dataSource);
     this.blobStore = Objects.requireNonNull(blobStore, "blobStore");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.tempDir = Objects.requireNonNull(tempDir, "tempDir");
@@ -129,10 +131,7 @@ public final class ArtifactStore {
     try {
       return storeChecked(publisher, request, content, inTransaction);
     } catch (StoreRejectedException e) {
-      LOG.info(
-          "artifact.store_refused reason={} publisher={}",
-          e.reason(),
-          Publisher.quote(publisher.sub()));
+      LOG.atInfo().setMessage("artifact.store_refused").addKeyValue("reason", e.reason()).log();
       throw e;
     }
   }
@@ -285,10 +284,7 @@ public final class ArtifactStore {
         // Held already: refuse a different type or media type, otherwise only add the id
         checkSameKind(existing.get(), candidate);
       } else if (blobStore.put(digest, temp, size) == BlobStore.PutOutcome.ALREADY_EXISTS) {
-        LOG.debug(
-            "blob.exists digest={} publisher={}",
-            digest,
-            Publisher.quote(candidate.publisher().sub()));
+        LOG.atDebug().setMessage("blob.exists").addKeyValue("digest", digest.toString()).log();
       }
       return persist(candidate, digest, size, null);
     } finally {
@@ -390,21 +386,21 @@ public final class ArtifactStore {
           }
           return new StoreResult(digest, outcome);
         });
-    String sub = Publisher.quote(publisher.sub());
     if (result.outcome() == Outcome.STORED) {
-      LOG.info(
-          "artifact.stored digest={} artifactType={} size={} location={} publisher={}",
-          digest,
-          candidate.type().specName(),
-          size,
-          candidate.type().inDatabase() ? "database" : blobStore.kind(),
-          sub);
+      CatalogueMetrics.ARTIFACTS_STORED.labelValues(candidate.type().specName()).inc();
+      LOG.atInfo()
+          .setMessage("artifact.stored")
+          .addKeyValue("digest", digest.toString())
+          .addKeyValue("artifactType", candidate.type().specName())
+          .addKeyValue("size", size)
+          .addKeyValue("location", candidate.type().inDatabase() ? "database" : blobStore.kind())
+          .log();
     } else if (result.outcome() == Outcome.ID_ADDED) {
-      LOG.info(
-          "artifact.id_added digest={} artifactType={} publisher={}",
-          digest,
-          candidate.type().specName(),
-          sub);
+      LOG.atInfo()
+          .setMessage("artifact.id_added")
+          .addKeyValue("digest", digest.toString())
+          .addKeyValue("artifactType", candidate.type().specName())
+          .log();
     }
     return result;
   }

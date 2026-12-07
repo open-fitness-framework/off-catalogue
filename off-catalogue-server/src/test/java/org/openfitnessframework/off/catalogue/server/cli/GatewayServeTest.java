@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.fetch.TestTls;
 import org.openfitnessframework.off.catalogue.server.Http;
 import org.openfitnessframework.off.catalogue.server.gateway.TestGateway;
@@ -83,7 +84,7 @@ class GatewayServeTest {
   }
 
   private List<String> events() {
-    return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    return logs.list.stream().map(LogEvents::text).toList();
   }
 
   @Test
@@ -237,7 +238,7 @@ class GatewayServeTest {
       }
       assertThat(events())
           .containsExactly(
-              "gateway.configured issuer=\"https://gw.test/\" jwks=http://localhost/jwks.json");
+              "gateway.configured issuer=https://gw.test/ jwks=http://localhost/jwks.json");
     }
   }
 

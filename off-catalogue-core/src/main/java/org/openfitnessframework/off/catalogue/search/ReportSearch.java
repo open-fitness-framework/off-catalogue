@@ -18,6 +18,7 @@ import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.statement.Query;
 import org.jdbi.v3.core.transaction.TransactionIsolationLevel;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.db.Jdbis;
 import org.openfitnessframework.off.catalogue.index.IndexedStatement;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 
@@ -42,7 +43,7 @@ public final class ReportSearch {
    * @param dataSource the catalogue database (migrated)
    */
   public ReportSearch(DataSource dataSource) {
-    this.jdbi = Jdbi.create(Objects.requireNonNull(dataSource, "dataSource"));
+    this.jdbi = Jdbis.create(Objects.requireNonNull(dataSource, "dataSource"));
   }
 
   /**
@@ -126,7 +127,8 @@ public final class ReportSearch {
   }
 
   static Query query(Handle handle, SearchQueries.Sql sql) {
-    Query query = handle.createQuery(sql.text());
+    Query query =
+        handle.createQuery(sql.text()).define(Jdbis.QUERY_ATTRIBUTE, "ReportSearch.search");
     List<Object> params = sql.params();
     for (int i = 0; i < params.size(); i++) {
       Object value = params.get(i);

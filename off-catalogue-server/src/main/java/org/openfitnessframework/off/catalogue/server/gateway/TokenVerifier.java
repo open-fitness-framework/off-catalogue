@@ -158,7 +158,7 @@ public final class TokenVerifier {
       return value.asString();
     }
     // Never the value
-    LOG.info("gateway.label_invalid claim={}", claim);
+    LOG.atInfo().setMessage("gateway.label_invalid").addKeyValue("claim", claim).log();
     return null;
   }
 

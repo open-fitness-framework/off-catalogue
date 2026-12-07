@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import org.openfitnessframework.off.catalogue.server.ProblemCode;
 import org.openfitnessframework.off.catalogue.server.ProblemException;
 import org.openfitnessframework.off.catalogue.server.QueryParameters;
+import org.openfitnessframework.off.catalogue.server.logging.RequestContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -79,9 +80,12 @@ public abstract class Authenticator {
       @Override
       public Caller authenticate(Context ctx) {
         try {
-          return verifier.verify(bearerToken(ctx), clock.instant());
+          Caller caller = verifier.verify(bearerToken(ctx), clock.instant());
+          RequestContext.publisher(caller.sub());
+          ctx.attribute(RequestContext.PUBLISHER, caller.sub());
+          return caller;
         } catch (TokenRejectedException e) {
-          LOG.info("gateway.token_rejected check={}", e.check());
+          LOG.atInfo().setMessage("gateway.token_rejected").addKeyValue("check", e.check()).log();
           throw new ProblemException(
               ProblemCode.AUTHENTICATION_FAILED, "A valid gateway token is required.");
         } catch (JwksUnavailableException e) {

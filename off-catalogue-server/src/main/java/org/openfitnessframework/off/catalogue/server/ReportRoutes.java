@@ -5,14 +5,13 @@ import io.javalin.http.Context;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.fetch.IssuerJwksFetcher;
 import org.openfitnessframework.off.catalogue.ingest.ReportIngest;
 import org.openfitnessframework.off.catalogue.ingest.ReportRefusedException;
-import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.server.gateway.Authenticator;
 import org.openfitnessframework.off.catalogue.server.gateway.Caller;
+import org.openfitnessframework.off.catalogue.server.metrics.ServerMetrics;
 import org.openfitnessframework.off.catalogue.server.upload.LimitedUpload;
 import org.openfitnessframework.off.catalogue.server.upload.UploadAbortedException;
 import org.openfitnessframework.off.catalogue.server.upload.UploadTooLargeException;
@@ -63,10 +62,8 @@ public final class ReportRoutes {
   }
 
   private void ingest(Context ctx) {
-    String publisher = null;
     try {
       Caller caller = authenticator.authenticate(ctx);
-      publisher = Publisher.quote(caller.sub());
       if (!caller.publisher()) {
         throw new ProblemException(
             ProblemCode.PUBLISHER_ROLE_REQUIRED, "Publishing reports needs the publisher role.");
@@ -80,31 +77,33 @@ public final class ReportRoutes {
       String expected = UploadRoutes.expectedDigest(ctx);
       byte[] jws = read(ctx, contentLength);
       ReportIngest.Ingested result = ingest(caller, jws, expected);
-      LOG.info(
-          "report.ingested digest={} issuer={} outcome={} publisher={}",
-          result.artifact().digest(),
-          IssuerJwksFetcher.describe(result.report().issuer()),
-          result.created() ? "stored" : "unchanged",
-          publisher);
+      String outcome = result.created() ? "stored" : "unchanged";
+      ServerMetrics.REPORTS_INGESTED.labelValues(outcome, ServerMetrics.NO_CODE).inc();
+      LOG.atInfo()
+          .setMessage("report.ingested")
+          .addKeyValue("digest", result.artifact().digest().toString())
+          .addKeyValue("issuer", IssuerJwksFetcher.describe(result.report().issuer()))
+          .addKeyValue("outcome", outcome)
+          .log();
       ctx.status(result.created() ? 201 : 200)
           .header("Location", urls.url("/v1/artifacts/sha256/" + result.artifact().digest().hex()))
           .header("Cache-Control", "no-store")
           .contentType("application/json")
           .result(JSON.writeValueAsBytes(artifacts.metadataBody(result.artifact())));
     } catch (ProblemException e) {
-      String violations =
-          e.violations().stream()
-              .map(ProblemException.Violation::code)
-              .distinct()
-              .collect(Collectors.joining(","));
-      if (publisher == null) {
-        LOG.info("report.rejected code={}", e.code());
-      } else if (violations.isEmpty()) {
-        LOG.info("report.rejected code={} publisher={}", e.code(), publisher);
-      } else {
-        LOG.info(
-            "report.rejected code={} violations={} publisher={}", e.code(), violations, publisher);
+      ServerMetrics.REPORTS_INGESTED.labelValues(ServerMetrics.REJECTED, e.code().name()).inc();
+      List<String> violations =
+          e.violations().stream().map(ProblemException.Violation::code).distinct().toList();
+      var line = LOG.atInfo().setMessage("report.rejected").addKeyValue("code", e.code().name());
+      if (!violations.isEmpty()) {
+        line = line.addKeyValue("violations", violations);
       }
+      line.log();
+      throw e;
+    } catch (RuntimeException e) {
+      ServerMetrics.REPORTS_INGESTED
+          .labelValues(ServerMetrics.REJECTED, ProblemCode.INTERNAL_ERROR.name())
+          .inc();
       throw e;
     }
   }

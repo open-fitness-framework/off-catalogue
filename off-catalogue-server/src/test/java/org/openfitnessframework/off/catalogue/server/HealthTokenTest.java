@@ -15,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.slf4j.LoggerFactory;
 
 class HealthTokenTest {
@@ -38,7 +39,7 @@ class HealthTokenTest {
   }
 
   private String messages() {
-    return String.join("\n", logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList());
+    return String.join("\n", logs.list.stream().map(LogEvents::text).toList());
   }
 
   @Test
@@ -69,7 +70,7 @@ class HealthTokenTest {
     assertThat(logs.list)
         .anySatisfy(event -> {
           assertThat(event.getLevel().toString()).isEqualTo("ERROR");
-          assertThat(event.getFormattedMessage()).startsWith("health.token_env_refused");
+          assertThat(LogEvents.text(event)).startsWith("health.token_env_refused");
         });
     assertThat(messages()).doesNotContain(fromEnvironment).doesNotContain(token);
   }

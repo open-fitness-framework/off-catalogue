@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.store.StoreRejectedException.Reason;
 import org.openfitnessframework.off.catalogue.store.StoreResult.Outcome;
@@ -343,7 +344,7 @@ class ArtifactStoreIntegrationTest {
     put("report", "urn:log2", bytes);
     put("codelist", "urn:cl", utf8("codelist-content"));
 
-    List<String> lines = logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    List<String> lines = logs.list.stream().map(LogEvents::text).toList();
     assertThat(lines)
         .filteredOn(l -> l.startsWith("artifact.stored"))
         .hasSize(2)
@@ -353,10 +354,8 @@ class ArtifactStoreIntegrationTest {
                 + digest
                 + " artifactType=report size="
                 + bytes.length
-                + " location=database publisher=\"test-publisher\"");
-    assertThat(lines)
-        .anyMatch(l ->
-            l.endsWith("artifactType=codelist size=16 location=file publisher=\"test-publisher\""));
+                + " location=database");
+    assertThat(lines).anyMatch(l -> l.endsWith("artifactType=codelist size=16 location=file"));
     assertThat(String.join("\n", lines))
         .doesNotContain("secret-looking-content")
         .doesNotContain("codelist-content");

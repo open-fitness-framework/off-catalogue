@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.fetch.FetchException;
+import org.openfitnessframework.off.catalogue.metrics.CatalogueMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -110,7 +111,8 @@ public final class JwksCache implements AutoCloseable {
    *
    * @param source fetches the document
    * @param description scheme, host and path of the URL, for logs
-   * @param eventPrefix prefix of the log events, e.g. {@code gateway}
+   * @param eventPrefix prefix of the fetch thread name, e.g. {@code gateway}; the log events are
+   *     {@code gateway.jwks_*}
    * @param clock the clock for ages and intervals
    * @param settings timing
    */
@@ -143,11 +145,7 @@ public final class JwksCache implements AutoCloseable {
     try {
       ok = refresh();
     } catch (RuntimeException e) {
-      LOG.warn(
-          "{}.jwks_fetch_failed url={} cause=\"{}\"",
-          eventPrefix,
-          description,
-          e.getClass().getSimpleName());
+      fetchFailed(e.getClass().getSimpleName());
       ok = false;
     }
     Duration next = ok ? settings.refreshInterval() : settings.retryInterval();
@@ -169,20 +167,28 @@ public final class JwksCache implements AutoCloseable {
       try {
         document = source.fetch();
       } catch (FetchException e) {
-        LOG.warn(
-            "{}.jwks_fetch_failed url={} cause=\"{}\"", eventPrefix, description, e.getMessage());
+        fetchFailed(String.valueOf(e.getMessage()));
         return false;
       }
       JwkSet set;
       try {
         set = JwkSet.parse(document);
       } catch (InvalidJwksException e) {
-        LOG.warn("{}.jwks_refused url={} cause=\"{}\"", eventPrefix, description, e.getMessage());
-        LOG.warn("{}.jwks_fetch_failed url={} cause=\"invalid JWKS\"", eventPrefix, description);
+        LOG.atWarn()
+            .setMessage("gateway.jwks_refused")
+            .addKeyValue("url", description)
+            .addKeyValue("cause", String.valueOf(e.getMessage()))
+            .log();
+        fetchFailed("invalid JWKS");
         return false;
       }
       copy = new Copy(set, clock.instant());
-      LOG.info("{}.jwks_fetched url={} keys={}", eventPrefix, description, set.keys().size());
+      CatalogueMetrics.JWKS_FETCHES.labelValues("gateway", CatalogueMetrics.SUCCESS).inc();
+      LOG.atInfo()
+          .setMessage("gateway.jwks_fetched")
+          .addKeyValue("url", description)
+          .addKeyValue("keys", set.keys().size())
+          .log();
       return true;
     } finally {
       fetchLock.unlock();
@@ -268,5 +274,14 @@ public final class JwksCache implements AutoCloseable {
       running.shutdownNow();
       scheduler = null;
     }
+  }
+
+  private void fetchFailed(String cause) {
+    CatalogueMetrics.JWKS_FETCHES.labelValues("gateway", CatalogueMetrics.FAILURE).inc();
+    LOG.atWarn()
+        .setMessage("gateway.jwks_fetch_failed")
+        .addKeyValue("url", description)
+        .addKeyValue("cause", cause)
+        .log();
   }
 }

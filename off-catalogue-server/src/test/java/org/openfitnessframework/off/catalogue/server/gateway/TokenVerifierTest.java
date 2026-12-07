@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.jwks.JwkSet;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache;
 import org.slf4j.LoggerFactory;
@@ -133,7 +134,7 @@ class TokenVerifierTest {
       assertThat(caller.sub()).isEqualTo("user-123");
     }
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
+        .extracting(LogEvents::text)
         .hasSize(5)
         .allMatch(m -> m.equals("gateway.label_invalid claim=name"));
   }

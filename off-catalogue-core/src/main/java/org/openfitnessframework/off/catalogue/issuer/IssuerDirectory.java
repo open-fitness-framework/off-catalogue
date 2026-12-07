@@ -16,6 +16,7 @@ import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.statement.Query;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.db.Jdbis;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 
 /**
@@ -39,7 +40,7 @@ public final class IssuerDirectory {
    * @param dataSource the catalogue database (migrated)
    */
   public IssuerDirectory(DataSource dataSource) {
-    this.jdbi = Jdbi.create(Objects.requireNonNull(dataSource, "dataSource"));
+    this.jdbi = Jdbis.create(Objects.requireNonNull(dataSource, "dataSource"));
   }
 
   /**
@@ -64,7 +65,10 @@ public final class IssuerDirectory {
     }
     List<Row> rows =
         jdbi.withHandle(handle -> {
-          Query query = handle.createQuery(sql(filter, after));
+          Query query =
+              handle
+                  .createQuery(sql(filter, after))
+                  .define(Jdbis.QUERY_ATTRIBUTE, "IssuerDirectory.list");
           List<String> values = boundValues(filter, after);
           for (int i = 0; i < values.size(); i++) {
             query.bind(i, values.get(i));

@@ -83,8 +83,92 @@ Components that are not configured are not listed in `/health`. `/readyz` fails 
 
 ## 5. Observability and watchdog
 
-- **Logs and host metrics:** not shipped from this project (no host). The application writes JSON lines to stdout (`ts`, `level`, `event`, `requestId`, `publisher` = gateway `sub` on writes), never tokens, request bodies, key material or URL query strings, so that Grafana Alloy in the combined deployment can collect them without changes (PROJ-13).
-- **App metrics (`/metrics`):** available behind a configuration switch (Prometheus format: requests, ingest results by problem code, JWKS fetches and cache hits, query durations, pool usage), off by default, served on a management port the gateway does not route (PROJ-13). `observability.metrics` in `.factory/delivery.json` stays `false` because nothing is deployed here.
+- **Logs and host metrics:** not shipped from this project (no host). The application writes one JSON object per line (PROJ-13), so that Grafana Alloy and Loki in the combined deployment can collect and filter them without parsing text:
+  - `ofc serve` writes to **stdout**; the `ofc` commands (`migrate`, `ownership reassign`, `publisher pseudonymise`, `version`) write the same lines to **stderr**, their stdout carries only their results;
+  - every line has `ts` (RFC 3339, UTC, milliseconds), `level` and `event` (a stable dotted name, see the catalogue below); the event's fields are top-level members with their JSON types (numbers as numbers);
+  - lines written while a request is handled have `requestId`; once a gateway token is accepted (writes, `GET /v1/publisher`), they also have `publisher` (the gateway `sub`);
+  - an event caused by an exception has `error` (the exception class); only an unexpected error (an answer `500 INTERNAL_ERROR`, event `request.failed`) also has `stackTrace` with the full trace. Expected refusals (`4xx`, `503`) log their problem code (`code`) and no trace;
+  - libraries (Jetty, Javalin, HikariCP, Flyway, the AWS SDK …) are logged only from `WARN`, as `event` `library.log` with `logger` and `message`;
+  - never tokens, request bodies, key material, credentials or URL query strings; URLs are logged as scheme, host and path. The test `RedactionTest` checks this with known secrets;
+  - the server writes through a queue that never blocks a request: if stdout blocks or is closed, lines are dropped, requests keep being answered.
+- **Request ids:** an `X-Request-Id` of 1 to 128 characters from `[A-Za-z0-9._-]` (e.g. from the gateway) is taken over, otherwise the OFC generates one (a UUID). It is returned in `X-Request-Id` and is the `requestId` of every line of the request, so gateway and OFC logs can be matched.
+- **Settings (PROJ-13):**
+  - `OFC_LOG_LEVEL`: `ERROR`, `WARN`, `INFO` or `DEBUG`, default `INFO`; no line below it is written. Any other value makes `ofc serve` (and every other `ofc` command) exit with code `2`. `http.request` lines of reads are `DEBUG`, so they appear only with `OFC_LOG_LEVEL=DEBUG`;
+  - `OFC_METRICS_ENABLED`: `true` opens the management port; any other value (default `false`) leaves it closed and the port is never touched;
+  - `OFC_METRICS_PORT`: the management port, default `9464`, on all interfaces (`OFC_HOST`). A port in use stops the start with exit code `2` and names the port; a port equal to `PORT` also exits with `2`.
+- **App metrics (`/metrics`):** Prometheus text format at `GET /metrics` on the management port, only with `OFC_METRICS_ENABLED=true`. The API port answers `404` for `/metrics`. **Requirement for the combined deployment: the management port is never routed through the gateway** and is reachable only for the deployment's own Prometheus/Alloy; it has no authentication of its own. `observability.metrics` in `.factory/delivery.json` stays `false` because nothing is deployed here.
+
+**Metrics.** Every label value comes from a fixed set in the code (route templates, methods, statuses, problem codes, artifact types, results, query names) or the build; no label contains an id, digest, `sub`, publisher label, URL, host or issuer. An empty `code` means the answer had no problem code.
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `ofc_http_requests_total` | counter | `route` (route template, `unmatched` for no route), `method` (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE`, `OTHER`), `status`, `code` (problem code or empty) | requests answered on the API port |
+| `ofc_http_request_duration_seconds` | histogram | `route`, `method` | duration of those requests |
+| `ofc_reports_ingested_total` | counter | `result` (`stored`, `unchanged`, `rejected`), `code` | `POST /v1/reports` |
+| `ofc_report_equivocations_total` | counter | – | reports stored whose id and version already name other report bytes |
+| `ofc_publications_total` | counter | `artifact_type` (`profile`, `definition`), `result` (`stored`, `unchanged`, `rejected`), `code` | `POST /v1/profiles`, `POST /v1/definitions` |
+| `ofc_uploads_total` | counter | `artifact_type` (the upload types, `unknown` if refused before the type was read), `result` (`stored`, `id_added`, `unchanged`, `rejected`), `code` | `POST /v1/artifacts` |
+| `ofc_upload_bytes_total` | counter | `artifact_type` | bytes received in uploads (complete and broken off) |
+| `ofc_uploads_in_progress` | gauge | – | uploads in progress (at most `OFC_UPLOAD_CONCURRENCY`) |
+| `ofc_jwks_fetches_total` | counter | `kind` (`gateway`, `issuer`), `result` (`success`, `failure`) | JWKS fetches |
+| `ofc_issuer_jwks_cache_requests_total` | counter | `result` (`hit`, `miss`) | look-ups of an issuer key; a miss may fetch |
+| `ofc_issuer_jwks_cache_entries` | gauge | – | issuers held in the issuer JWKS cache (at most 1,000) |
+| `ofc_artifacts_stored_total` | counter | `artifact_type` (all artifact types, reports included) | new digests stored |
+| `ofc_blob_store_operations_total` | counter | `operation` (`put`, `open`, `exists`, `check`), `result` (`created`, `exists`, `found`, `not_found`, `success`, `failure`) | operations on the blob store (S3 or file) |
+| `ofc_db_pool_connections` | gauge | `state` (`active`, `idle`, `pending`) | connections of the database pool; `pending` = threads waiting for one |
+| `ofc_db_query_duration_seconds` | histogram | `query` (the name of a query constant such as `ArtifactQueries.FIND_BY_DIGEST`, `ReportSearch.search`, `IssuerDirectory.list`, or `other`) | duration of database statements |
+| `jvm_*`, `process_*` | various | standard labels of the Prometheus Java client (e.g. memory `area`, `pool`, GC name) | the standard JVM and process metrics, including `process_resident_memory_bytes` |
+| `ofc_build_info` | info (gauge, always `1`) | `version`, `commit` (the image's `APP_VERSION` and `GIT_COMMIT`) | the running build |
+
+**Event catalogue.** Every event that `ofc serve` and the `ofc` commands log. The test `EventCatalogueTest` fails if the code logs an event this table does not list. Besides the fields below, every line has `ts`, `level` and `event`, and lines of a request have `requestId` and, after an accepted gateway token, `publisher`.
+
+| Event | Level | Fields | When |
+|---|---|---|---|
+| `server.started` | INFO | `port`, `blobStore` (`s3`, `file`), `metricsPort` (only with metrics on) | `ofc serve` listens |
+| `server.stopping` | INFO | – | `ofc serve` is stopped |
+| `http.request` | DEBUG (reads: `GET`, `HEAD`, `POST /v1/reports/search`), INFO (writes: `POST /v1/reports`, `/v1/artifacts`, `/v1/definitions`, `/v1/profiles`) | `method`, `route` (route template, never the path or query string), `status`, `code` (when there is a problem code), `durationMs` | end of every request on the API port, also for a client that disconnected |
+| `request.failed` | ERROR | `error`, `stackTrace` | an unexpected error, answered `500 INTERNAL_ERROR` |
+| `library.log` | WARN, ERROR | `logger`, `message`, `error` (with an exception) | a log line of a library |
+| `gateway.not_configured` | INFO | – | start without gateway settings: writes are off |
+| `gateway.configured` | INFO | `issuer`, `jwks` (scheme, host and path) | start with a gateway |
+| `gateway.jwks_fetched` | INFO | `url` (scheme, host and path), `keys` | the gateway JWKS was fetched |
+| `gateway.jwks_fetch_failed` | WARN | `url`, `cause` | a gateway JWKS fetch failed |
+| `gateway.jwks_refused` | WARN | `url`, `cause` | the gateway JWKS was not a valid JWKS |
+| `gateway.token_rejected` | INFO | `check` (e.g. `missing`, `signature`, `expired`) | a gateway token was refused (`401`) |
+| `gateway.label_invalid` | INFO | `claim` | the label claim held no valid label; never the value |
+| `fetch.ca_file_loaded` | INFO | – | `OFC_FETCH_CA_FILE` was read |
+| `health.token_loaded` | INFO | – | the health token was read |
+| `health.token_env_refused` | ERROR | `cause` | `HEALTH_TOKEN` is set and ignored |
+| `health.token_not_configured` | WARN | `cause` | no `HEALTH_TOKEN_FILE`: `/health` is closed |
+| `health.token_unreadable` | WARN | `file` (the path), `error` or `cause` | the token file cannot be read or is empty |
+| `health.component_up` | INFO | `component` | a component is up again |
+| `health.component_down` | WARN | `component`, `critical`, `cause` | a component went down |
+| `artifact.stored` | INFO | `digest`, `artifactType`, `size`, `location` (`database`, `s3`, `file`) | new bytes stored |
+| `artifact.id_added` | INFO | `digest`, `artifactType` | held bytes got a new id |
+| `artifact.store_refused` | INFO | `reason` | the store refused (id owned by another publisher, version taken, type mismatch …) |
+| `blob.exists` | DEBUG | `digest` | the blob was already in the blob store |
+| `artifact.uploaded` | INFO | `digest`, `artifactType`, `size`, `outcome` (`stored`, `id_added`, `unchanged`) | `POST /v1/artifacts` succeeded |
+| `artifact.upload_rejected` | INFO | `code` | `POST /v1/artifacts` refused |
+| `artifact.upload_aborted` | INFO | `artifactType`, `received` | an upload broke off |
+| `upload.temporary_storage_failed` | ERROR | `error` | the temporary upload file could not be written |
+| `artifact.download_aborted` | DEBUG | `digest` | the client went away during a download |
+| `artifact.bytes_missing` | ERROR | `digest`, `error` | metadata without bytes in the blob store |
+| `blob_store.unavailable` | ERROR (configuration problem), WARN | `error`, `cause` | the blob store cannot be used |
+| `blob_store.read_failed` | WARN | `digest`, `error` | reading a blob failed after the headers were sent |
+| `blob_store.close_failed` | WARN | `error` | closing the blob store at shutdown failed |
+| `definition.published` | INFO | `digest`, `outcome` (`stored`, `unchanged`) | `POST /v1/definitions` succeeded |
+| `profile.published` | INFO | `digest`, `outcome` (`stored`, `unchanged`) | `POST /v1/profiles` succeeded |
+| `publication.rejected` | INFO | `endpoint` (`definition`, `profile`), `code`, `violations` (list of codes, when there are any) | a publication was refused |
+| `publication.aborted` | INFO | `received` | a publication broke off |
+| `report.ingested` | INFO | `digest`, `issuer` (scheme, host and path), `outcome` (`stored`, `unchanged`) | `POST /v1/reports` succeeded |
+| `report.rejected` | INFO | `code`, `violations` (list of codes, when there are any) | a report was refused |
+| `report.equivocation` | INFO | `issuer`, `digests` (list) | a report's id and version already name other bytes |
+| `jwks.fetched` | INFO | `issuer` (scheme, host and path), `keys` | an issuer JWKS was fetched |
+| `jwks.fetch_failed` | WARN | `issuer`, `temporary`, `cause` | an issuer JWKS fetch failed |
+| `index.backfilled` | INFO | `reports`, `profiles` | `ofc migrate` indexed documents stored before PROJ-8 |
+| `ownership.reassigned` | INFO | `id` (one id) or `previousPublisher` (all ids of a `sub`), `ids`, `newPublisher` | `ofc ownership reassign` |
+| `publisher.pseudonymised` | INFO | `pseudonym` (`null` if the `sub` occurs nowhere), `ids`, `provenance` | `ofc publisher pseudonymise`; never the erased `sub` |
+
 - **Watchdog:** none in this project (`watchdog.provider: none`). Heartbeats and backup checks belong to the combined deployment.
 - **GitHub Actions probe:** off.
 - **External HTTP check:** none.
@@ -184,7 +268,7 @@ Configuration, not secret (names proposed here, final names and the limits are s
   - **Recovery when the GitHub Release fails after the push (EC-1):** the run fails in "Create the GitHub Release" (or in an attestation step) while the image is already on GHCR. Use **"Re-run failed jobs"** on the same run (within 7 days, while its workflow artifacts exist) and approve again: the job finds `X.Y.Z` already on GHCR with the tested digest, skips the push and creates the attestations and the release. Do not use "Re-run all jobs" or a new tag: that builds a new image whose digest differs, and the run stops because `X.Y.Z` is released. If `gh release create` left a draft release `vX.Y.Z`, delete the draft first (`gh release delete vX.Y.Z`, without `--cleanup-tag`); the tag `vX.Y.Z` stays. If the artifacts have expired, release the next patch version instead.
   - **Never:** move or delete a version tag (git tag `vX.Y.Z` or image tag `X.Y.Z`), or push images to GHCR by hand. A wrong release is fixed by the next patch release.
   - **First release only:** after it, make the package `off-catalogue` public (organisation → Packages → off-catalogue → Package settings → Change visibility), because the organisation's default is private and the combined deployment pulls without credentials.
-- **Migrations:** run `ofc migrate` from the new image before switching `ofc serve` to it. Migrations follow expand/contract, so the previous image keeps working against the migrated database. Since PROJ-8, `ofc migrate` also writes the search index for reports and profiles stored before it (in pages of 500, idempotent, logged as `index.backfilled reports=<n> profiles=<n>`); on a large catalogue the first run after the upgrade takes correspondingly longer. If a stored document can no longer be read, the run stops with an error naming its digest.
+- **Migrations:** run `ofc migrate` from the new image before switching `ofc serve` to it. Migrations follow expand/contract, so the previous image keeps working against the migrated database. Since PROJ-8, `ofc migrate` also writes the search index for reports and profiles stored before it (in pages of 500, idempotent, logged as `index.backfilled` with `reports` and `profiles`); on a large catalogue the first run after the upgrade takes correspondingly longer. If a stored document can no longer be read, the run stops with an error naming its digest.
 - **Legal deletion (PROJ-12):** the operator runs the `ofc` deletion command with the digest and a reason category. It removes the bytes (for S3, every object version, with a credential that may bypass governance-mode retention) and the index rows, writes a tombstone and logs the deletion. Copies in backups are the deployment's responsibility.
 - **Ownership reassignment (PROJ-5):** for ownership disputes, identity-provider moves and ids stored before PROJ-5 (which have no owner). Run from the image with the database settings only, like `ofc migrate`:
   - one id: `ofc ownership reassign --id <id> --to <new-sub>`;

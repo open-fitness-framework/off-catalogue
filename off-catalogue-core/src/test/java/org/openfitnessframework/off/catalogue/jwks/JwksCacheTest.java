@@ -22,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.fetch.FetchException;
 import org.openfitnessframework.off.catalogue.jwks.JwksCache.Status;
 import org.slf4j.LoggerFactory;
@@ -143,9 +144,9 @@ class JwksCacheTest {
     assertThat(cache.hasUsableCopy()).isFalse();
     assertThat(cache.find("k1", JwkSet.ES256).status()).isEqualTo(Status.UNAVAILABLE);
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
+        .extracting(LogEvents::text)
         .contains(
-            "gateway.jwks_fetch_failed url=https://gateway.example/jwks.json cause=\"status 500\"");
+            "gateway.jwks_fetch_failed url=https://gateway.example/jwks.json cause=status 500");
   }
 
   @Test
@@ -169,10 +170,9 @@ class JwksCacheTest {
     assertThat(cache.refresh()).isFalse();
     assertThat(cache.find("k1", JwkSet.ES256).status()).isEqualTo(Status.FOUND);
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
+        .extracting(LogEvents::text)
         .contains(
-            "gateway.jwks_refused url=https://gateway.example/jwks.json cause=\"private key"
-                + " member\"");
+            "gateway.jwks_refused url=https://gateway.example/jwks.json cause=private key member");
   }
 
   @Test

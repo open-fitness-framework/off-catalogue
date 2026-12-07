@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.health.HealthReport.Status;
 import org.slf4j.LoggerFactory;
 
@@ -262,10 +263,10 @@ class HealthChecksTest {
     checks.checkAll();
 
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
+        .extracting(LogEvents::text)
         .containsExactly(
             "health.component_down component=storage critical=true"
-                + " error=\"S3 not reachable or no answer in time (ConnectException)\"",
+                + " cause=S3 not reachable or no answer in time (ConnectException)",
             "health.component_up component=storage");
   }
 

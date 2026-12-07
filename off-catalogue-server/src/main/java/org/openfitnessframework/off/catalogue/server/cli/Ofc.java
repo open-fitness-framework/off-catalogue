@@ -1,6 +1,7 @@
 package org.openfitnessframework.off.catalogue.server.cli;
 
 import java.io.PrintWriter;
+import org.openfitnessframework.off.catalogue.server.logging.LogSettings;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -72,6 +73,14 @@ public final class Ofc implements Runnable {
    * @param args command line arguments
    */
   public static void main(String[] args) {
+    // Before the first log line: stdout for serve, stderr for every other command (AC-2)
+    LogSettings.chooseTarget(args);
+    try {
+      LogSettings.apply(LogSettings.parse(System.getenv(LogSettings.ENV)));
+    } catch (IllegalArgumentException e) {
+      System.err.println("ofc: " + e.getMessage());
+      System.exit(EXIT_USAGE);
+    }
     PrintWriter out = new PrintWriter(System.out, true, java.nio.charset.StandardCharsets.UTF_8);
     PrintWriter err = new PrintWriter(System.err, true, java.nio.charset.StandardCharsets.UTF_8);
     System.exit(commandLine(out, err).execute(args));

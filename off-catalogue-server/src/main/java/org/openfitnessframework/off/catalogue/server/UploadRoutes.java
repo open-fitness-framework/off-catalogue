@@ -11,9 +11,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
 import org.jspecify.annotations.Nullable;
-import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.server.gateway.Authenticator;
 import org.openfitnessframework.off.catalogue.server.gateway.Caller;
+import org.openfitnessframework.off.catalogue.server.metrics.ServerMetrics;
 import org.openfitnessframework.off.catalogue.server.upload.ContentDigestHeader;
 import org.openfitnessframework.off.catalogue.server.upload.LimitedUpload;
 import org.openfitnessframework.off.catalogue.server.upload.UploadAbortedException;
@@ -82,16 +82,16 @@ public final class UploadRoutes {
   }
 
   private void upload(Context ctx) {
-    String publisher = null;
+    String typeLabel = ServerMetrics.UNKNOWN_TYPE;
     try {
       Caller caller = authenticator.authenticate(ctx);
-      publisher = Publisher.quote(caller.sub());
       if (!caller.publisher()) {
         throw new ProblemException(
             ProblemCode.PUBLISHER_ROLE_REQUIRED, "Uploading needs the publisher role.");
       }
       QueryParameters query = QueryParameters.parse(ctx.queryString());
       ArtifactType type = artifactType(query);
+      typeLabel = type.specName();
       String id = id(query, type);
       checkContentEncoding(ctx);
       String mediaType = mediaType(ctx, type);
@@ -105,25 +105,31 @@ public final class UploadRoutes {
         throw new ProblemException(
             ProblemCode.TOO_MANY_UPLOADS, "Too many uploads are in progress. Try again later.");
       }
+      ServerMetrics.UPLOADS_IN_PROGRESS.inc();
       try {
         store(ctx, caller, new StoreRequest(type.specName(), mediaType, id, expected), limit);
       } finally {
+        ServerMetrics.UPLOADS_IN_PROGRESS.dec();
         slots.release();
       }
     } catch (ProblemException e) {
+      ServerMetrics.UPLOADS.labelValues(typeLabel, ServerMetrics.REJECTED, e.code().name()).inc();
       if (e.code() != ProblemCode.UPLOAD_INCOMPLETE) {
-        if (publisher == null) {
-          LOG.info("artifact.upload_rejected code={}", e.code());
-        } else {
-          LOG.info("artifact.upload_rejected code={} publisher={}", e.code(), publisher);
-        }
+        LOG.atInfo()
+            .setMessage("artifact.upload_rejected")
+            .addKeyValue("code", e.code().name())
+            .log();
       }
+      throw e;
+    } catch (RuntimeException e) {
+      ServerMetrics.UPLOADS
+          .labelValues(typeLabel, ServerMetrics.REJECTED, ProblemCode.INTERNAL_ERROR.name())
+          .inc();
       throw e;
     }
   }
 
   private void store(Context ctx, Caller caller, StoreRequest request, long limit) {
-    String publisher = Publisher.quote(caller.sub());
     ArtifactType type =
         ArtifactType.fromSpecName(request.artifactType()).orElseThrow(IllegalStateException::new);
     StoreResult result;
@@ -139,36 +145,41 @@ public final class UploadRoutes {
     } catch (UploadTooLargeException e) {
       throw tooLarge(type, limit);
     } catch (UploadAbortedException e) {
-      LOG.info(
-          "artifact.upload_aborted artifactType={} received={} publisher={}",
-          type.specName(),
-          e.received(),
-          publisher);
+      ServerMetrics.UPLOAD_BYTES.labelValues(type.specName()).inc(e.received());
+      LOG.atInfo()
+          .setMessage("artifact.upload_aborted")
+          .addKeyValue("artifactType", type.specName())
+          .addKeyValue("received", e.received())
+          .log();
       throw new ProblemException(ProblemCode.UPLOAD_INCOMPLETE, "The upload broke off.");
     } catch (BlobStoreUnavailableException e) {
-      if (e.configurationProblem()) {
-        LOG.error("blob_store.unavailable cause=\"{}\"", e.getMessage());
-      } else {
-        LOG.warn("blob_store.unavailable cause=\"{}\"", e.getMessage());
-      }
+      ArtifactRoutes.logUnavailable(e);
       throw new ProblemException(
           ProblemCode.BLOB_STORE_UNAVAILABLE, "The blob store is unavailable. Try again later.");
     } catch (IOException e) {
       // Not the client's stream (that is UploadAbortedException): the temporary file failed
-      LOG.error("upload.temporary_storage_failed exception={}", e.getClass().getName());
+      LOG.atError()
+          .setMessage("upload.temporary_storage_failed")
+          .addKeyValue("error", e.getClass().getName())
+          .log();
       throw new ProblemException(
           ProblemCode.TEMPORARY_STORAGE_UNAVAILABLE,
           "The upload cannot be buffered right now. Try again later.");
     }
     Artifact artifact =
         store.find(result.digest()).orElseThrow(() -> new IllegalStateException("not stored"));
-    LOG.info(
-        "artifact.uploaded digest={} artifactType={} size={} outcome={} publisher={}",
-        artifact.digest(),
-        artifact.type().specName(),
-        artifact.size(),
-        result.outcome().name().toLowerCase(Locale.ROOT),
-        publisher);
+    String outcome = result.outcome().name().toLowerCase(Locale.ROOT);
+    ServerMetrics.UPLOADS
+        .labelValues(artifact.type().specName(), outcome, ServerMetrics.NO_CODE)
+        .inc();
+    ServerMetrics.UPLOAD_BYTES.labelValues(artifact.type().specName()).inc(artifact.size());
+    LOG.atInfo()
+        .setMessage("artifact.uploaded")
+        .addKeyValue("digest", artifact.digest().toString())
+        .addKeyValue("artifactType", artifact.type().specName())
+        .addKeyValue("size", artifact.size())
+        .addKeyValue("outcome", outcome)
+        .log();
     boolean created = result.outcome() != StoreResult.Outcome.UNCHANGED;
     ctx.status(created ? 201 : 200)
         .header("Location", urls.url("/v1/artifacts/sha256/" + artifact.digest().hex()))
