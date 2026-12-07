@@ -26,10 +26,13 @@ LABEL org.opencontainers.image.title="OFF Catalogue" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.revision="${GIT_COMMIT}" \
       org.opencontainers.image.version="${APP_VERSION}"
+# Idle memory (PROJ-10, AC-17): G1 with a periodic collection every 30 s and tight free-heap ratios
+# returns unused heap to the system when idle; MALLOC_ARENA_MAX=2 bounds native memory of the request threads.
 ENV OFC_GIT_COMMIT="${GIT_COMMIT}" \
     OFC_VERSION="${APP_VERSION}" \
     PORT=8080 \
-    JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
+    MALLOC_ARENA_MAX=2 \
+    JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30"
 COPY --from=build /ofc.jar /opt/ofc/ofc.jar
 COPY --chmod=0755 off-catalogue-server/src/main/docker/ofc /usr/local/bin/ofc
 USER 10001:10001
