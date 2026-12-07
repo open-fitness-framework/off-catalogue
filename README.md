@@ -53,6 +53,22 @@ Here `ofc.env` holds the settings above, with the `…_FILE` settings pointing i
 
 The runnable JAR `ofc-X.Y.Z.jar` of each GitHub Release runs the same commands with Java 21 or later: `java -jar ofc-X.Y.Z.jar serve`.
 
+## Pages and DCAT view
+
+Besides the API, the OFC serves read-only pages for people, with no login, no cookies and no JavaScript: `/` (what the OFC is and a report search by snapshot), `/profiles`, `/definitions`, `/issuers` and `/reports` with their detail pages, and `/digests/<hex>` for any other held artifact. They show what the API returns, as candidates; they make no claims about validity, trust or fitness. `GET /dcat` describes the catalogue and its API in DCAT 3 for data portals (JSON-LD, or Turtle with `Accept: text/turtle`).
+
+Optional operator details appear in the page footer and, except the legal notice and privacy links, in the DCAT view:
+
+| Setting | Meaning |
+|---|---|
+| `OFC_OPERATOR_NAME` | who operates the deployment, at most 200 characters |
+| `OFC_OPERATOR_URL` | the operator's web site, an absolute `http(s)` URL |
+| `OFC_CONTACT_EMAIL` | a contact e-mail address |
+| `OFC_LEGAL_NOTICE_URL` | the legal notice, an absolute `http(s)` URL |
+| `OFC_PRIVACY_URL` | the privacy statement, an absolute `http(s)` URL |
+
+An unset value shows nothing; an invalid one stops `ofc serve` with exit code `2`. With `OFC_PUBLIC_BASE_URL` set, the links of the pages and the URLs of the DCAT view are absolute.
+
 ## Example environment: the specification's examples
 
 `deploy/compose.examples.yml` starts an OFC that already holds the core worked examples of the [OFF specification](https://github.com/open-fitness-framework/off-specification) (`spec/0.3/examples/` at commit `6caf96d`, vendored unchanged in [`vendor/off-specification/`](vendor/off-specification/SOURCE.md)), for the OVA's tests and for demos. From a checkout of this repository, with an OFC image:

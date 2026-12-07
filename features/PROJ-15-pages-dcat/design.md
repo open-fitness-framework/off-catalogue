@@ -128,3 +128,13 @@ Yes: one new read endpoint (`GET /v1/definitions`) with its query and indexes, s
 - **Decision:** JSON-LD and Turtle written from one list of triples | **Alternative:** an RDF library at runtime | **Trade-off:** a small writer of our own; the test parses both with RDF4J (2026-12-07)
 - **Decision:** browser checks with Playwright + axe-core + vnu as a Node script | **Alternative:** a Java browser driver | **Trade-off:** a second tool chain in the E2E step, but the reference implementations of both checks (2026-12-07)
 - **Decision:** the preview also stores each example's trust policy as a `configuration` artifact | **Alternative:** a made-up evidence file | **Trade-off:** keeps to the vendored examples while giving the generic digest page content (2026-12-07)
+
+## Implementation (deviations from the plan above)
+
+- **Withdrawal time of a definition:** reading it from the withdrawal table per row made PostgreSQL scan that table (hash anti join) once definitions were filtered by withdrawal. Migration V9 therefore adds `withdrawn_at` to `published_version`, filled from the withdrawal table and written in the same transaction as every withdrawal and reinstatement of a definition, like the search rows of PROJ-12 (V8). The `EXPLAIN` tests cover every shape of `GET /v1/definitions` on 100,000 artifacts and the new update statement. During a rollout, a definition withdrawn or reinstated by the previous image keeps its old mark until it is withdrawn or reinstated again (expand-only migration).
+- **Page size:** lists use the API's default of 100 items (not 50), so that a page and its API call always agree; `limit` is accepted as in the API.
+- **New problem code:** `ISSUER_NOT_FOUND` (404) for `/issuers/entry?issuer=…` with an issuer the directory does not list; it is also in the `Problem` code list of `openapi.yaml`, although no API endpoint answers it yet.
+- **Error pages:** routes mark themselves as pages with a request attribute; the server's exception handlers then answer HTML through the page renderer instead of problem JSON. `/dcat` and the API keep problem JSON.
+- **Preview start:** `scripts/preview.sh` runs the preview JAR; as root it switches to the user `nobody`, because PostgreSQL refuses to run as root. The JAR leaves out the PostgreSQL binaries for Windows and macOS (60 MB instead of 160 MB).
+- **Browser:** the check script uses `playwright-core` with the installed Chromium of the factory, or the Google Chrome of the CI runner, so that no browser is downloaded.
+- **Test environment:** `deploy/compose.test.yml` sets test values for the five operator settings, so that the E2E tests see the footer and the DCAT publisher.

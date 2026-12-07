@@ -53,6 +53,21 @@
 
 ## Pages
 
+### URLs (PROJ-15)
+
+| URL | Page |
+|---|---|
+| `/` | what the OFC is, a report search by snapshot, links to the four lists |
+| `/profiles`, `/profiles/<hex>` | profiles (filters `purpose`, `definition`), a profile with its requirements, versions and a "Reports for a snapshot" form |
+| `/definitions`, `/definitions/<hex>` | assertion definitions (filters `kind`, `prefix`), a definition with its parameter schema, versions and the profiles that pin it |
+| `/issuers`, `/issuers/entry?issuer=<uri>` | the issuer directory (filter `prefix`), an issuer with its keys |
+| `/reports`, `/reports/<hex>` | report search (the filters of `GET /v1/reports`), a report with its binding, statements, refs and readable payload |
+| `/digests/<hex>` | any other held artifact (method, schema, schema bundle, codelist, configuration, evidence) |
+| `/static/…` | CSS, fonts with their licences, logo mark |
+| `/dcat` | the DCAT 3 description of the catalogue and its API (JSON-LD, or Turtle when `Accept` prefers `text/turtle`) |
+
+Lists show the API's items in the API's order (default 100 per page) with a "Next page" link; filters, statuses and problem codes are those of the API endpoint the list shows. A typed detail page given the digest of another type answers `303` to that type's page.
+
 ### Colors
 
 The tokens of open-fitness-framework.org, with the same names. Dark mode follows `prefers-color-scheme`.
