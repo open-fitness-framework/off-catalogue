@@ -20,18 +20,18 @@ Next free ID: PROJ-17
 | PROJ-12 | Withdrawal and legal deletion: reversible withdrawal from search by owner or first publisher (`withdrawn=include`), withdrawn definitions refused in new profiles, operator deletion that keeps only a tombstone (`410`) and can be lifted | Product | Planned | [PROJ-12-withdrawal-legal-deletion](PROJ-12-withdrawal-legal-deletion/) |
 | PROJ-13 | Application observability: JSON logs with request ids and an event catalogue, `/metrics` on a management port | Product | Planned | [PROJ-13-observability](PROJ-13-observability/) |
 | PROJ-14 | Release: versioned image on GHCR (tag, checks and E2E on the built image, approval, SBOM and provenance, GitHub Release) | Product | Done | [PROJ-14-release](PROJ-14-release/) |
-| PROJ-15 | Read-only web pages and DCAT view | Product | Roadmap | |
+| PROJ-15 | Read-only pages and DCAT view: profiles, definitions (with `GET /v1/definitions`), issuers and reports as lists and detail pages, a service-only DCAT catalog, optional operator details, a preview with the specification examples | Product | Planned | [PROJ-15-pages-dcat](PROJ-15-pages-dcat/) |
 | PROJ-16 | Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations): upload limits, media-type allowlist | Product | Done | [PROJ-16-artifact-upload](PROJ-16-artifact-upload/) |
 
 **Build order:**
 ```
 P0: PROJ-1 → PROJ-2 → PROJ-4 → PROJ-5 → PROJ-6 ∥ PROJ-7 ∥ PROJ-16 → PROJ-8 → PROJ-10 (also after PROJ-9, PROJ-14)
 P1: PROJ-3 (after PROJ-5) ∥ PROJ-13 (after PROJ-6, PROJ-7, PROJ-16) ∥ PROJ-9 (after PROJ-7) ∥ PROJ-12 (after PROJ-8, PROJ-9, PROJ-16) → PROJ-11 (after PROJ-8, PROJ-9) → PROJ-14
-P2: PROJ-15 (after PROJ-8, PROJ-9)
+P2: PROJ-15 (after PROJ-11, PROJ-12)
 Product features start as soon as PROJ-2 is done.
 ```
 
-Dependencies in detail (each spec's own Dependencies section decides; check it before every handover): PROJ-2 ← 1 · PROJ-3 ← 2, 4, 5 · PROJ-4 ← 2 · PROJ-5 ← 4 · PROJ-6 ← 4, 5 · PROJ-7 ← 4, 5 · PROJ-8 ← 6, 7 · PROJ-9 ← 7 · PROJ-10 ← 2, 4, 6, 7, 8, 9, 14 · PROJ-11 ← 2, 4, 5, 6, 7, 8, 9 · PROJ-12 ← 4, 5, 6, 7, 8, 9, 16 · PROJ-13 ← 4, 5, 6, 7, 16 · PROJ-14 ← 2, 3 · PROJ-15 ← 8, 9 · PROJ-16 ← 4, 5
+Dependencies in detail (each spec's own Dependencies section decides; check it before every handover): PROJ-2 ← 1 · PROJ-3 ← 2, 4, 5 · PROJ-4 ← 2 · PROJ-5 ← 4 · PROJ-6 ← 4, 5 · PROJ-7 ← 4, 5 · PROJ-8 ← 6, 7 · PROJ-9 ← 7 · PROJ-10 ← 2, 4, 6, 7, 8, 9, 14 · PROJ-11 ← 2, 4, 5, 6, 7, 8, 9 · PROJ-12 ← 4, 5, 6, 7, 8, 9, 16 · PROJ-13 ← 4, 5, 6, 7, 16 · PROJ-14 ← 2, 3 · PROJ-15 ← 4, 5, 6, 7, 8, 9, 11, 12, 16 · PROJ-16 ← 4, 5
 
 The performance targets (PRD, `docs/operations.md` section 8) apply to every feature from PROJ-4 on: each new query on the report tables comes with an index and an `EXPLAIN` test. PROJ-10 adds the 1M-report harness and the budget gates.
 
