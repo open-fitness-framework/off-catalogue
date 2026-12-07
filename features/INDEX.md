@@ -25,13 +25,13 @@ Next free ID: PROJ-17
 
 **Build order:**
 ```
-P0: PROJ-1 → PROJ-2 → PROJ-4 → PROJ-5 → PROJ-6 ∥ PROJ-7 ∥ PROJ-16 → PROJ-8 → PROJ-10 (also after PROJ-9, PROJ-14)
+P0: PROJ-1 → PROJ-2 → PROJ-4 → PROJ-5 → PROJ-6 ∥ PROJ-7 ∥ PROJ-16 → PROJ-8 → PROJ-10 (also after PROJ-9, PROJ-12, PROJ-14)
 P1: PROJ-3 (after PROJ-5) ∥ PROJ-13 (after PROJ-6, PROJ-7, PROJ-16) ∥ PROJ-9 (after PROJ-7) ∥ PROJ-12 (after PROJ-8, PROJ-9, PROJ-16) → PROJ-11 (after PROJ-8, PROJ-9) → PROJ-14
 P2: PROJ-15 (after PROJ-11, PROJ-12)
 Product features start as soon as PROJ-2 is done.
 ```
 
-Dependencies in detail (each spec's own Dependencies section decides; check it before every handover): PROJ-2 ← 1 · PROJ-3 ← 2, 4, 5 · PROJ-4 ← 2 · PROJ-5 ← 4 · PROJ-6 ← 4, 5 · PROJ-7 ← 4, 5 · PROJ-8 ← 6, 7 · PROJ-9 ← 7 · PROJ-10 ← 2, 4, 6, 7, 8, 9, 14 · PROJ-11 ← 2, 4, 5, 6, 7, 8, 9 · PROJ-12 ← 4, 5, 6, 7, 8, 9, 16 · PROJ-13 ← 4, 5, 6, 7, 16 · PROJ-14 ← 2, 3 · PROJ-15 ← 4, 5, 6, 7, 8, 9, 11, 12, 16 · PROJ-16 ← 4, 5
+Dependencies in detail (each spec's own Dependencies section decides; check it before every handover): PROJ-2 ← 1 · PROJ-3 ← 2, 4, 5 · PROJ-4 ← 2 · PROJ-5 ← 4 · PROJ-6 ← 4, 5 · PROJ-7 ← 4, 5 · PROJ-8 ← 6, 7 · PROJ-9 ← 7 · PROJ-10 ← 2, 4, 6, 7, 8, 9, 12, 14 · PROJ-11 ← 2, 4, 5, 6, 7, 8, 9 · PROJ-12 ← 4, 5, 6, 7, 8, 9, 16 · PROJ-13 ← 4, 5, 6, 7, 16 · PROJ-14 ← 2, 3 · PROJ-15 ← 4, 5, 6, 7, 8, 9, 11, 12, 16 · PROJ-16 ← 4, 5
 
 The performance targets (PRD, `docs/operations.md` section 8) apply to every feature from PROJ-4 on: each new query on the report tables comes with an index and an `EXPLAIN` test. PROJ-10 adds the 1M-report harness and the budget gates.
 
