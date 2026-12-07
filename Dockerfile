@@ -11,6 +11,7 @@ COPY off-catalogue-core/ off-catalogue-core/
 COPY off-catalogue-server/ off-catalogue-server/
 COPY off-catalogue-examples/pom.xml off-catalogue-examples/pom.xml
 COPY off-catalogue-e2e/pom.xml off-catalogue-e2e/pom.xml
+COPY off-catalogue-preview/pom.xml off-catalogue-preview/pom.xml
 # Tests and quality gates run in CI before the image is built; here only compile and package
 RUN --mount=type=cache,target=/root/.m2 \
     ./mvnw -B -q -DskipTests -pl off-catalogue-server -am package \

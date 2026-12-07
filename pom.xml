@@ -32,6 +32,7 @@
     <module>off-catalogue-core</module>
     <module>off-catalogue-server</module>
     <module>off-catalogue-examples</module>
+    <module>off-catalogue-preview</module>
     <module>off-catalogue-e2e</module>
   </modules>
 
