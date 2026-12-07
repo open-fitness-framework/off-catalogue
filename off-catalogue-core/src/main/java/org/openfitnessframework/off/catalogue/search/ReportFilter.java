@@ -27,6 +27,7 @@ import org.openfitnessframework.off.catalogue.store.Sha256;
  * @param profileId the id of a held profile whose requirement statements are searched, or null
  * @param profileDigest the digest of that profile, or null
  * @param statements the statements searched ({@code POST /v1/reports/search}); empty for none
+ * @param includeWithdrawn whether withdrawn reports are listed too (PROJ-12); false hides them
  */
 public record ReportFilter(
     @Nullable String assetId,
@@ -40,7 +41,8 @@ public record ReportFilter(
     @Nullable String parameters,
     @Nullable String profileId,
     @Nullable Sha256 profileDigest,
-    List<IndexedStatement> statements) {
+    List<IndexedStatement> statements,
+    boolean includeWithdrawn) {
 
   /** The most statements of one search. */
   public static final int MAX_STATEMENTS = 1000;
@@ -119,6 +121,8 @@ public record ReportFilter(
       parts.add("statement");
       parts.add(s.statementKey());
     }
+    // Only when included: cursors made before PROJ-12 stay valid for the default
+    add(parts, "withdrawn", includeWithdrawn ? "include" : null);
     return fingerprint(parts);
   }
 
@@ -149,7 +153,20 @@ public record ReportFilter(
     private @Nullable Sha256 profileDigest;
     private List<IndexedStatement> statements = List.of();
 
+    private boolean includeWithdrawn;
+
     private Builder() {}
+
+    /**
+     * Lists withdrawn reports too ({@code withdrawn=include}).
+     *
+     * @param value true to include them
+     * @return this builder
+     */
+    public Builder includeWithdrawn(boolean value) {
+      includeWithdrawn = value;
+      return this;
+    }
 
     /**
      * Sets the {@code assetId} filter.
@@ -267,7 +284,8 @@ public record ReportFilter(
           parameters,
           profileId,
           profileDigest,
-          statements);
+          statements,
+          includeWithdrawn);
     }
   }
 }

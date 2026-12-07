@@ -54,10 +54,11 @@ final class ArtifactQueries {
 
   private static final String VERSIONS_SELECT =
       "SELECT i.digest, a.artifact_type, a.media_type, a.size, i.stored_at, p.publisher_label,"
-          + " v.version"
+          + " v.version, w.withdrawn_at"
           + " FROM artifact_id i JOIN artifact a ON a.digest = i.digest"
           + " LEFT JOIN artifact_id_provenance p ON p.id = i.id AND p.digest = i.digest"
           + " LEFT JOIN published_version v ON v.digest = i.digest AND v.id = i.id"
+          + " LEFT JOIN artifact_withdrawal w ON w.digest = i.digest"
           + " WHERE i.id = ?";
 
   private static final String VERSIONS_ORDER = " ORDER BY i.stored_at, i.digest LIMIT ?";
@@ -86,4 +87,31 @@ final class ArtifactQueries {
   static final String DEFINITION_CONTENT =
       "SELECT a.content FROM artifact_id i JOIN artifact a ON a.digest = i.digest"
           + " WHERE i.id = ? AND i.digest = ? AND a.artifact_type = 'definition'";
+
+  // --- PROJ-12: withdrawal and legal deletion ---
+
+  /**
+   * Serialises the store, withdrawal and deletion of one digest until the transaction ends: the
+   * first key is fixed, the second the first 32 bits of the digest. The two-key form never collides
+   * with the one-key locks of PROJ-7.
+   */
+  static final String LOCK_DIGEST = "SELECT 1 FROM pg_advisory_xact_lock(1330, ?)";
+
+  /** The tombstone of a digest. */
+  static final String TOMBSTONE =
+      "SELECT digest, artifact_type, deleted_at, reason FROM artifact_tombstone WHERE digest = ?";
+
+  /** When a digest was withdrawn. */
+  static final String WITHDRAWN_AT =
+      "SELECT withdrawn_at FROM artifact_withdrawal WHERE digest = ?";
+
+  /**
+   * The second key of {@link #LOCK_DIGEST}.
+   *
+   * @param digest the digest
+   * @return its first 32 bits
+   */
+  static int lockKey(Sha256 digest) {
+    return (int) Long.parseLong(digest.hex().substring(0, 8), 16);
+  }
 }

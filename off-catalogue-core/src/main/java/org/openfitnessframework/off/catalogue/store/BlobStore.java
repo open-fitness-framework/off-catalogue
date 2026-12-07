@@ -50,6 +50,17 @@ public interface BlobStore {
   boolean exists(Sha256 digest);
 
   /**
+   * Removes the object for good, for a legal deletion (PROJ-12): in a versioned S3 bucket every
+   * version and delete marker of the key, bypassing governance-mode retention. Never called by
+   * {@code ofc serve}; the deletion command runs with a credential that may do this. Removing an
+   * object that does not exist changes nothing.
+   *
+   * @param digest the key
+   * @throws BlobStoreUnavailableException if the store cannot be used or refuses the deletion
+   */
+  void delete(Sha256 digest);
+
+  /**
    * Checks that the store is reachable and accepts reads and writes with the configured access,
    * without leaving any object behind (also with S3 object lock). Used by the health check.
    *

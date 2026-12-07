@@ -1,5 +1,7 @@
 package org.openfitnessframework.off.catalogue.store;
 
+import org.jspecify.annotations.Nullable;
+
 /** The store refused an artifact; nothing was stored. */
 public final class StoreRejectedException extends RuntimeException {
 
@@ -34,10 +36,15 @@ public final class StoreRejectedException extends RuntimeException {
     /** The id + version of a profile or definition already names another digest. */
     VERSION_TAKEN,
     /** A document summary that does not fit the request (type or id differ). */
-    INVALID_DOCUMENT
+    INVALID_DOCUMENT,
+    /** The digest was legally deleted (PROJ-12); its tombstone refuses the bytes. */
+    ARTIFACT_DELETED
   }
 
   private final Reason reason;
+
+  @SuppressWarnings("serial") // an immutable record
+  private final @Nullable Tombstone tombstone;
 
   /**
    * Creates the exception.
@@ -48,6 +55,27 @@ public final class StoreRejectedException extends RuntimeException {
   public StoreRejectedException(Reason reason, String message) {
     super(message);
     this.reason = reason;
+    this.tombstone = null;
+  }
+
+  /**
+   * Refuses the bytes of a legally deleted digest ({@link Reason#ARTIFACT_DELETED}).
+   *
+   * @param tombstone the tombstone of the digest
+   */
+  public StoreRejectedException(Tombstone tombstone) {
+    super("The digest was deleted for a legal reason; its bytes are not stored again.");
+    this.reason = Reason.ARTIFACT_DELETED;
+    this.tombstone = tombstone;
+  }
+
+  /**
+   * The tombstone, for {@link Reason#ARTIFACT_DELETED}.
+   *
+   * @return the tombstone, or null for every other reason
+   */
+  public @Nullable Tombstone tombstone() {
+    return tombstone;
   }
 
   /**

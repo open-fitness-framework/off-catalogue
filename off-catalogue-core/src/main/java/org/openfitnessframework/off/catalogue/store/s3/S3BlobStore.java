@@ -5,10 +5,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -28,9 +31,12 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
+import software.amazon.awssdk.services.s3.model.DeleteMarkerEntry;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 /**
@@ -117,6 +123,8 @@ public final class S3BlobStore implements BlobStore, AutoCloseable {
             .key(digest.blobKey())
             .contentLength(size)
             .contentType("application/octet-stream")
+            // A bucket with object lock refuses uploads without it (PROJ-12)
+            .contentMD5(md5Base64(source))
             .ifNoneMatch("*")
             .build();
     try {
@@ -133,6 +141,90 @@ public final class S3BlobStore implements BlobStore, AutoCloseable {
       throw unavailable(e);
     } catch (SdkException e) {
       throw unavailable(e);
+    }
+  }
+
+  /**
+   * Deletes every version and delete marker of the key, bypassing governance-mode retention (the
+   * credential needs {@code s3:ListBucketVersions}, {@code s3:DeleteObjectVersion} and {@code
+   * s3:BypassGovernanceRetention}); in a bucket without versioning, the one object. Checks at the
+   * end that no version is left.
+   */
+  @Override
+  public void delete(Sha256 digest) {
+    String key = digest.blobKey();
+    try {
+      for (int round = 0; ; round++) {
+        List<String> versions;
+        try {
+          versions = versionsOf(key);
+        } catch (AwsServiceException e) {
+          if (e.statusCode() != 501) {
+            throw e;
+          }
+          // A store without version listing: the one object
+          client().deleteObject(b -> b.bucket(settings.bucket()).key(key));
+          return;
+        }
+        if (versions.isEmpty()) {
+          // Nothing left; a delete without version id would only add a delete marker
+          return;
+        }
+        if (round == MAX_DELETE_ROUNDS) {
+          throw new BlobStoreUnavailableException(
+              "S3 still lists versions of the object after deleting them", true, null);
+        }
+        for (String versionId : versions) {
+          client()
+              .deleteObject(b ->
+                  b.bucket(settings.bucket())
+                      .key(key)
+                      .versionId(versionId)
+                      .bypassGovernanceRetention(true));
+        }
+      }
+    } catch (SdkException e) {
+      throw unavailable(e);
+    }
+  }
+
+  /** The most passes of {@link #delete}: a put racing the deletion can add a version once. */
+  private static final int MAX_DELETE_ROUNDS = 3;
+
+  /** The version ids of every version and delete marker of exactly this key. */
+  private List<String> versionsOf(String key) {
+    List<String> ids = new ArrayList<>();
+    String keyMarker = null;
+    String versionMarker = null;
+    while (true) {
+      String km = keyMarker;
+      String vm = versionMarker;
+      ListObjectVersionsResponse page =
+          client()
+              .listObjectVersions(b -> {
+                b.bucket(settings.bucket()).prefix(key);
+                if (km != null) {
+                  b.keyMarker(km);
+                }
+                if (vm != null) {
+                  b.versionIdMarker(vm);
+                }
+              });
+      for (ObjectVersion version : page.versions()) {
+        if (key.equals(version.key())) {
+          ids.add(version.versionId() == null ? "null" : version.versionId());
+        }
+      }
+      for (DeleteMarkerEntry marker : page.deleteMarkers()) {
+        if (key.equals(marker.key())) {
+          ids.add(marker.versionId() == null ? "null" : marker.versionId());
+        }
+      }
+      if (!Boolean.TRUE.equals(page.isTruncated())) {
+        return ids;
+      }
+      keyMarker = page.nextKeyMarker();
+      versionMarker = page.nextVersionIdMarker();
     }
   }
 
@@ -240,6 +332,23 @@ public final class S3BlobStore implements BlobStore, AutoCloseable {
     if (existing != null) {
       existing.close();
       client = null;
+    }
+  }
+
+  /** The base64 MD5 of a file, for {@code Content-MD5}. */
+  private static String md5Base64(Path file) {
+    try (InputStream in = Files.newInputStream(file)) {
+      MessageDigest md = MessageDigest.getInstance("MD5");
+      byte[] buffer = new byte[64 * 1024];
+      int n;
+      while ((n = in.read(buffer)) >= 0) {
+        md.update(buffer, 0, n);
+      }
+      return Base64.getEncoder().encodeToString(md.digest());
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("MD5 is not available", e);
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
     }
   }
 

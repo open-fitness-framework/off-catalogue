@@ -24,6 +24,7 @@ import org.openfitnessframework.off.catalogue.store.Sha256;
  * @param statementsTruncated whether the report has more distinct statements
  * @param matches the indexes of the searched statements (requirements of a profile, statements of a
  *     {@code POST} body) the report has matching records for, ascending; empty without them
+ * @param withdrawnAt when the report was withdrawn from search (PROJ-12), or null
  */
 public record ReportItem(
     Sha256 digest,
@@ -38,7 +39,8 @@ public record ReportItem(
     Instant assessmentEndedAt,
     List<IndexedStatement> statements,
     boolean statementsTruncated,
-    List<Integer> matches) {
+    List<Integer> matches,
+    @Nullable Instant withdrawnAt) {
 
   /** Copies the lists. */
   public ReportItem {

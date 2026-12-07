@@ -1,5 +1,6 @@
 package org.openfitnessframework.off.catalogue.search;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -64,7 +65,8 @@ public final class ProfileSearch {
         });
   }
 
-  private record Row(String id, String version, String name, String purposeId) {}
+  private record Row(
+      String id, String version, String name, String purposeId, @Nullable Instant withdrawnAt) {}
 
   private static List<ProfileItem> items(Handle handle, List<ReportSearch.Position> page) {
     if (page.isEmpty()) {
@@ -81,7 +83,8 @@ public final class ProfileSearch {
                   rs.getString("id"),
                   rs.getString("version"),
                   rs.getString("name"),
-                  rs.getString("purpose_id"));
+                  rs.getString("purpose_id"),
+                  ReportSearch.instantOrNull(rs, "withdrawn_at"));
           rows.put(rs.getString("digest"), row);
           return row;
         })
@@ -114,7 +117,8 @@ public final class ProfileSearch {
               row.version(),
               row.name(),
               row.purposeId(),
-              definitions.getOrDefault(digest, List.of())));
+              definitions.getOrDefault(digest, List.of()),
+              row.withdrawnAt()));
     }
     return items;
   }

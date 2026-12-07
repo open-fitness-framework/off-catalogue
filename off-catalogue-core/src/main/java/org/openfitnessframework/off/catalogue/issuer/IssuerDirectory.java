@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
@@ -20,8 +21,9 @@ import org.openfitnessframework.off.catalogue.db.Jdbis;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 
 /**
- * The issuer directory (PROJ-9). Entries are created and updated only by {@link #recordReport},
- * inside the transaction that stores a new report row (PROJ-7); a request reads them and counts
+ * The issuer directory (PROJ-9). Entries are created and updated by {@link #recordReport}, inside
+ * the transaction that stores a new report row (PROJ-7), and recalculated by {@link #forgetReport}
+ * only when a legal deletion erases a report row (PROJ-12); a request reads them and counts
  * nothing.
  */
 public final class IssuerDirectory {
@@ -216,6 +218,71 @@ public final class IssuerDirectory {
         .bind(3, at)
         .bind(4, at)
         .execute();
+  }
+
+  /**
+   * Recalculates an issuer after one of its report rows was erased by a legal deletion (PROJ-12);
+   * runs inside the deletion's transaction, right after the report row is gone, with the series
+   * locked by the caller. The entry ends up as if the report had never been stored: the report
+   * count drops if no other digest of the same issuer + id remains, the times and the key use are
+   * read again from the remaining reports, and an issuer without reports is no longer listed.
+   *
+   * @param handle the transaction
+   * @param issuer the credential {@code issuer} of the erased report
+   * @param kid the {@code kid} of the erased report
+   * @param series the series key of issuer + id (PROJ-7)
+   */
+  public static void forgetReport(Handle handle, String issuer, String kid, String series) {
+    String kidKey = kidKey(kid);
+    Times kidTimes =
+        times(
+            handle.createQuery(IssuerQueries.KID_TIMES).bind(0, issuer).bind(1, kid).bind(2, kid));
+    if (kidTimes == null) {
+      handle.createUpdate(IssuerQueries.DELETE_KID).bind(0, issuer).bind(1, kidKey).execute();
+    } else {
+      handle
+          .createUpdate(IssuerQueries.UPDATE_KID)
+          .bind(0, kidTimes.first())
+          .bind(1, kidTimes.last())
+          .bind(2, issuer)
+          .bind(3, kidKey)
+          .execute();
+    }
+    Times issuerTimes = times(handle.createQuery(IssuerQueries.ISSUER_TIMES).bind(0, issuer));
+    if (issuerTimes == null) {
+      handle.createUpdate(IssuerQueries.DELETE_KIDS).bind(0, issuer).execute();
+      handle.createUpdate(IssuerQueries.DELETE_ENTRY).bind(0, issuer).execute();
+      return;
+    }
+    boolean idGone =
+        handle
+            .createQuery(IssuerQueries.SERIES_IS_EMPTY)
+            .bind(0, series)
+            .mapTo(Boolean.class)
+            .one();
+    handle
+        .createUpdate(IssuerQueries.UPDATE_ENTRY)
+        .bind(0, issuerTimes.first())
+        .bind(1, issuerTimes.last())
+        .bind(2, idGone ? 1L : 0L)
+        .bind(3, issuer)
+        .execute();
+  }
+
+  private record Times(OffsetDateTime first, OffsetDateTime last) {}
+
+  /** The first and last time of a min/max query, or null if no row is left. */
+  private static @Nullable Times times(Query query) {
+    return query
+        .map((rs, ctx) -> {
+          OffsetDateTime first = rs.getObject("first_at", OffsetDateTime.class);
+          OffsetDateTime last = rs.getObject("last_at", OffsetDateTime.class);
+          return first == null || last == null
+              ? Optional.<Times>empty()
+              : Optional.of(new Times(first, last));
+        })
+        .one()
+        .orElse(null);
   }
 
   /**
