@@ -1,0 +1,40 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.inspire-community.example/link-sequence-continuity-errors/1.0",
+  "version": "1.0.0",
+  "kind": "measurement",
+  "name": "Link sequence continuity errors",
+  "assessedProperty": "Number of broken junctions between consecutive members of the link sequences of a network.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "sequenceType",
+      "linkType"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "sequenceType": {
+        "type": "string"
+      },
+      "linkType": {
+        "type": "string"
+      }
+    }
+  },
+  "interpretation": "For every feature of sequenceType, the members are walked in order; a member with direction + is traversed from its link's start node to its end node, a member with direction − the other way round. The value is the number of broken junctions: pairs of consecutive members where the first one's exit node is not the second one's entry node, or where a member references a link of linkType that cannot be resolved. In type names, the prefix tn-ro denotes http://inspire.ec.europa.eu/schemas/tn-ro/4.0.",
+  "indeterminateCases": [
+    "The snapshot contains no feature of sequenceType: inconclusive, no value.",
+    "Sequence members cannot be read: error, no value."
+  ],
+  "valueType": "integer",
+  "unit": "http://qudt.org/vocab/unit/NUM",
+  "range": {
+    "minimum": "0"
+  },
+  "requiredDetails": {
+    "sequences": "Number of sequences checked, as an integer string.",
+    "affectedSequences": "Number of sequences with at least one broken junction, as an integer string."
+  },
+  "dimension": "https://defs.inspire-community.example/dimensions/topological-consistency"
+}

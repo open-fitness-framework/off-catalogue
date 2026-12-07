@@ -1,0 +1,85 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "TrustPolicy",
+  "id": "https://inspire-coordination.example/policies/geoportal-listing",
+  "version": "2",
+  "trustedIssuers": [
+    {
+      "issuer": "https://geoqa.example/issuer",
+      "keys": [
+        {
+          "id": "https://geoqa.example/issuer#2026",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "@key:geoqa.x",
+            "y": "@key:geoqa.y"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.inspire-community.example/xsd-validity/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/xsd-validity-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.inspire-community.example/link-node-connectivity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/link-node-connectivity-errors-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.inspire-community.example/link-sequence-continuity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/link-sequence-continuity-errors-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.inspire-community.example/network-property-population/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/network-property-population-1.0.json"
+          }
+        }
+      ]
+    },
+    {
+      "issuer": "https://netqa.example/issuer",
+      "keys": [
+        {
+          "id": "https://netqa.example/issuer#bot-1",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "@key:netqa.x",
+            "y": "@key:netqa.y"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.inspire-community.example/link-node-connectivity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/link-node-connectivity-errors-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.inspire-community.example/link-sequence-continuity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/link-sequence-continuity-errors-1.0.json"
+          }
+        }
+      ]
+    }
+  ],
+  "maxAssessmentAgeSeconds": 31536000
+}

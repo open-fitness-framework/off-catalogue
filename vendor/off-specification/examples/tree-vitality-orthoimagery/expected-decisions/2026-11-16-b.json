@@ -1,0 +1,92 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "FitnessDecision",
+  "id": "https://canopy.example/decisions/2026-11-16-b",
+  "request": {
+    "id": "https://canopy.example/evaluations/2026-11-16-b.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "c86817e5fa1c8204f032d866db77105fd9659516b99739bb79d1b26b960e3215"
+    }
+  },
+  "evaluator": {
+    "id": "https://canopy.example/agent/off-evaluator",
+    "version": "0.3.2"
+  },
+  "decidedAt": "2026-11-16T08:05:02Z",
+  "evaluationStatus": "completed",
+  "result": "NOT_FIT",
+  "requirementResults": [
+    {
+      "id": "coverage",
+      "outcome": "UNKNOWN",
+      "reasons": [
+        "NO_ADMISSIBLE_EVIDENCE"
+      ],
+      "acceptedTrace": [],
+      "excludedTrace": []
+    },
+    {
+      "id": "gsd",
+      "outcome": "FAIL",
+      "reasons": [
+        "PREDICATE_VIOLATED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://orbitview.example/off/reports/harz-mosaic-2024-07-v1",
+          "assertion": "gsd",
+          "predicate": "FAIL"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "bands",
+      "outcome": "FAIL",
+      "reasons": [
+        "PREDICATE_VIOLATED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://orbitview.example/off/reports/harz-mosaic-2024-07-v1",
+          "assertion": "bands",
+          "predicate": "FAIL"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "span",
+      "outcome": "UNKNOWN",
+      "reasons": [
+        "NO_ADMISSIBLE_EVIDENCE"
+      ],
+      "acceptedTrace": [],
+      "excludedTrace": []
+    },
+    {
+      "id": "max-gap",
+      "outcome": "UNKNOWN",
+      "reasons": [
+        "NO_ADMISSIBLE_EVIDENCE"
+      ],
+      "acceptedTrace": [],
+      "excludedTrace": []
+    },
+    {
+      "id": "representation",
+      "outcome": "UNKNOWN",
+      "reasons": [
+        "NO_ADMISSIBLE_EVIDENCE"
+      ],
+      "acceptedTrace": [],
+      "excludedTrace": []
+    }
+  ],
+  "errors": [],
+  "limitations": [
+    "Submitted-only evidence set; no discovery was performed by the evaluator.",
+    "No revocation channel was checked."
+  ]
+}

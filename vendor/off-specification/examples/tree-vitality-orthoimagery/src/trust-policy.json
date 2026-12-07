@@ -1,0 +1,116 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "TrustPolicy",
+  "id": "https://canopy.example/policies/imagery",
+  "version": "4",
+  "trustedIssuers": [
+    {
+      "issuer": "https://geodata.example/off/issuer",
+      "keys": [
+        {
+          "id": "https://geodata.example/off/issuer#key-2026",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "@key:geodata.x",
+            "y": "@key:geodata.y"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.eo-fitness.example/ground-sample-distance/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/ground-sample-distance-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/band-composition/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/band-composition-1.0.json"
+          }
+        }
+      ]
+    },
+    {
+      "issuer": "https://orbitview.example/issuer",
+      "keys": [
+        {
+          "id": "https://orbitview.example/issuer#k1",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "@key:orbitview.x",
+            "y": "@key:orbitview.y"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.eo-fitness.example/ground-sample-distance/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/ground-sample-distance-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/band-composition/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/band-composition-1.0.json"
+          }
+        }
+      ]
+    },
+    {
+      "issuer": "https://frsl.example/issuer",
+      "keys": [
+        {
+          "id": "https://frsl.example/issuer#2026-a",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "@key:frsl.x",
+            "y": "@key:frsl.y"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.eo-fitness.example/aoi-valid-coverage/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/aoi-valid-coverage-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/qualifying-campaign-span/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/qualifying-campaign-span-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/qualifying-campaign-max-gap/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/qualifying-campaign-max-gap-1.0.json"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/vitality-class-representation/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "@digest:definitions/vitality-class-representation-1.0.json"
+          }
+        }
+      ]
+    }
+  ],
+  "maxAssessmentAgeSeconds": 63072000
+}

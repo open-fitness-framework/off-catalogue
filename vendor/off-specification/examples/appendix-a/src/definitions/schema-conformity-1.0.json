@@ -1,0 +1,53 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.example.org/off/schema-conformity/1.0",
+  "version": "1.0.0",
+  "kind": "test",
+  "name": "Conformity of a snapshot to a pinned schema",
+  "assessedProperty": "Whether every feature of the snapshot conforms to the pinned schema, validated with the procedure named by the assessment method.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "schema"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "schema": {
+        "type": "object",
+        "required": [
+          "id",
+          "digest"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "object",
+            "required": [
+              "algorithm",
+              "value"
+            ],
+            "properties": {
+              "algorithm": {
+                "const": "sha-256"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "interpretation": "earl:passed if the validation procedure reports no error for any feature against the pinned schema; earl:failed if it reports at least one error. Warnings do not affect the outcome. A validator execution failure is not a failure of the data (Section 7.2).",
+  "indeterminateCases": [
+    "The validator cannot be executed or terminates abnormally: earl:cantTell with reason EXECUTION_ERROR.",
+    "The schema uses features the validator does not support: earl:cantTell with reason INCONCLUSIVE.",
+    "The snapshot contains no features: earl:inapplicable."
+  ]
+}

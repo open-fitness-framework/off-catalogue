@@ -1,0 +1,46 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.inspire-community.example/link-node-connectivity-errors/1.0",
+  "version": "1.0.0",
+  "kind": "measurement",
+  "name": "Link–node connectivity errors",
+  "assessedProperty": "Number of topology errors between the links and nodes of a network at a given tolerance.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "linkType",
+      "nodeType",
+      "toleranceMetres"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "linkType": {
+        "type": "string"
+      },
+      "nodeType": {
+        "type": "string"
+      },
+      "toleranceMetres": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+      }
+    }
+  },
+  "interpretation": "Among the features of linkType and nodeType, the value is the number of errors of three kinds: a link whose startNode or endNode is missing or cannot be resolved (unresolvedReference); a link end farther than toleranceMetres, a decimal string in metres, from the position of the node it references (geometryMismatch, counted per link end); a node that no link references (isolatedNode). In type names, the prefix tn-ro denotes http://inspire.ec.europa.eu/schemas/tn-ro/4.0.",
+  "indeterminateCases": [
+    "The snapshot contains no feature of linkType: inconclusive, no value.",
+    "Geometries cannot be read in the coordinate reference system of the snapshot: error, no value."
+  ],
+  "valueType": "integer",
+  "unit": "http://qudt.org/vocab/unit/NUM",
+  "range": {
+    "minimum": "0"
+  },
+  "requiredDetails": {
+    "unresolvedReference": "Number of unresolved startNode or endNode references, as an integer string.",
+    "geometryMismatch": "Number of link ends farther than toleranceMetres from their node, as an integer string.",
+    "isolatedNode": "Number of nodes referenced by no link, as an integer string."
+  },
+  "dimension": "https://defs.inspire-community.example/dimensions/topological-consistency"
+}

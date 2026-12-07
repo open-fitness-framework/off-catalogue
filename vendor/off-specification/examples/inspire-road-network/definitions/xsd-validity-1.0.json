@@ -1,0 +1,40 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.inspire-community.example/xsd-validity/1.0",
+  "version": "1.0.0",
+  "kind": "test",
+  "name": "Validity of GML files against a pinned XML schema bundle",
+  "assessedProperty": "Whether every GML file of the snapshot is valid against the XML schemas of a pinned schema bundle.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "schemaBundle"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "schemaBundle": {
+        "type": "object",
+        "required": [
+          "id",
+          "digest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "interpretation": "earl:passed if every GML file of the snapshot is well-formed XML and valid against the schemas in the pinned schemaBundle archive, with imports resolved only from the bundle, never from the web; earl:failed if at least one file is not well-formed or not valid. Validator warnings do not fail the test.",
+  "indeterminateCases": [
+    "The validator crashes or times out: earl:cantTell with reason EXECUTION_ERROR, never earl:failed.",
+    "The schema bundle cannot be read or lacks an imported schema: earl:cantTell with reason INCONCLUSIVE.",
+    "The snapshot contains no GML file: earl:inapplicable."
+  ],
+  "dimension": "https://defs.inspire-community.example/dimensions/format-consistency"
+}

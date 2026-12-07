@@ -1,0 +1,116 @@
+{
+  "artifacts": [
+    {
+      "id": "https://canopy.example/evaluations/2026-11-16-a.json",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "43a17df6738ed104b0566e67a976eee25de045c0a788ed5530ccf9a7cdbd9131"
+      },
+      "path": "requests/2026-11-16-a.json"
+    },
+    {
+      "id": "https://canopy.example/evaluations/2026-11-16-b.json",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "c86817e5fa1c8204f032d866db77105fd9659516b99739bb79d1b26b960e3215"
+      },
+      "path": "requests/2026-11-16-b.json"
+    },
+    {
+      "id": "https://canopy.example/evaluations/2026-11-27-a.json",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "0d773c6ccc6bbc886f96d0253ea8561d7d26d4f13a634a6d0659bb23a32d96e0"
+      },
+      "path": "requests/2026-11-27-a.json"
+    },
+    {
+      "id": "https://canopy.example/policies/imagery/4.json",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "a363160cc05287b8f257d8969580a526a545d487e818e62b0208285b706aee68"
+      },
+      "path": "trust-policy.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/aoi-valid-coverage/1.0",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "dff8df45c56a23283fbe12f21c4f769a97b17011416bb185a6a037bdbe8d528f"
+      },
+      "path": "definitions/aoi-valid-coverage-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/band-composition/1.0",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "83523dab4dbe397171b6ed7c603d72cadc3a9cb7d3bbbc72cf6e3e22aee09d4e"
+      },
+      "path": "definitions/band-composition-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/ground-sample-distance/1.0",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "dea697abbda09c6bdc8108cb63f7f992b901d61177f634fa486c3fc374a74d69"
+      },
+      "path": "definitions/ground-sample-distance-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/qualifying-campaign-max-gap/1.0",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "848e374af2c14382765cbbace6477d807d00336ed728e30e44915bdbb6219e15"
+      },
+      "path": "definitions/qualifying-campaign-max-gap-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/qualifying-campaign-span/1.0",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "4b954a07b3d1618d03788b52e71d81103c03fa16ae2059eb009e52693a58722a"
+      },
+      "path": "definitions/qualifying-campaign-span-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/vitality-class-representation/1.0",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "8923a8a069626f117c635e9f674406af30e9fe6493ee0e14cfe0b95db52023b6"
+      },
+      "path": "definitions/vitality-class-representation-1.0.json"
+    },
+    {
+      "id": "https://fhai.example/profiles/tree-vitality-training-harz-west/1.0.0.json",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "bcdb35637e8a93e52b2966cfce17afe6732f8abe4ef12206a390b69134e15858"
+      },
+      "path": "profile.json"
+    },
+    {
+      "id": "https://frsl.example/reports/2026-117.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "456bbf33a97273672b518552e958aaced92d71b9f30c175e8bfc86b3d761a612"
+      },
+      "path": "reports/frsl-2026-117.jwt"
+    },
+    {
+      "id": "https://geodata.example/off/reports/dop20-harz-2026-02-qa.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "024fb9a32f78be2eac8f73a07435a8cfaa16d0e7d07d014244e0c599944b6390"
+      },
+      "path": "reports/geodata-dop20-harz-2026-02-qa.jwt"
+    },
+    {
+      "id": "https://orbitview.example/off/reports/harz-mosaic-2024-07-v1.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "181c8650ff8a51c3172295bf18474366cb50478590d25f09d5f12eecbed1fb24"
+      },
+      "path": "reports/orbitview-harz-mosaic-2024-07-v1.jwt"
+    }
+  ]
+}

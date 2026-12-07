@@ -1,0 +1,114 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "FitnessDecision",
+  "id": "https://inspire-coordination.example/decisions/2026-03-23-geobasis-tn-ro",
+  "request": {
+    "id": "https://inspire-coordination.example/evaluations/2026-03-23-geobasis-tn-ro.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "0707ce447a0c8989e75b23cdab1cc4178db8f6151478668423d4256b3b58a9d7"
+    }
+  },
+  "evaluator": {
+    "id": "https://inspire-coordination.example/agent/off-evaluator",
+    "version": "1.4.0"
+  },
+  "decidedAt": "2026-03-23T07:00:09Z",
+  "evaluationStatus": "completed",
+  "result": "NOT_FIT",
+  "requirementResults": [
+    {
+      "id": "schema",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "assertion": "schema",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "link-node",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "assertion": "linkNode",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": [
+        {
+          "report": "https://netqa.example/reports/geobasis-tn-ro-2026-03",
+          "assertion": "linkNode",
+          "reasons": [
+            "PARAMETERS_MISMATCH"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sequences",
+      "outcome": "FAIL",
+      "reasons": [
+        "PREDICATE_VIOLATED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "assertion": "sequences",
+          "predicate": "FAIL"
+        },
+        {
+          "report": "https://netqa.example/reports/geobasis-tn-ro-2026-03",
+          "assertion": "sequences",
+          "predicate": "FAIL"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "road-class",
+      "outcome": "FAIL",
+      "reasons": [
+        "PREDICATE_VIOLATED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "assertion": "roadClass",
+          "predicate": "FAIL"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "form-of-way",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://geoqa.example/reports/2026-0311",
+          "assertion": "formOfWay",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    }
+  ],
+  "errors": [],
+  "limitations": [
+    "Submitted-only evidence set; no discovery was performed by the evaluator.",
+    "No revocation channel was checked."
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "keys": {
+    "geodata": "keys/TEST-ONLY-geodata.private.jwk.json",
+    "orbitview": "keys/TEST-ONLY-orbitview.private.jwk.json",
+    "frsl": "keys/TEST-ONLY-frsl.private.jwk.json"
+  },
+  "artifacts": [
+    {
+      "id": "https://defs.eo-fitness.example/aoi-valid-coverage/1.0",
+      "source": "definitions/aoi-valid-coverage-1.0.json",
+      "output": "definitions/aoi-valid-coverage-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/ground-sample-distance/1.0",
+      "source": "definitions/ground-sample-distance-1.0.json",
+      "output": "definitions/ground-sample-distance-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/band-composition/1.0",
+      "source": "definitions/band-composition-1.0.json",
+      "output": "definitions/band-composition-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/qualifying-campaign-span/1.0",
+      "source": "definitions/qualifying-campaign-span-1.0.json",
+      "output": "definitions/qualifying-campaign-span-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/qualifying-campaign-max-gap/1.0",
+      "source": "definitions/qualifying-campaign-max-gap-1.0.json",
+      "output": "definitions/qualifying-campaign-max-gap-1.0.json"
+    },
+    {
+      "id": "https://defs.eo-fitness.example/vitality-class-representation/1.0",
+      "source": "definitions/vitality-class-representation-1.0.json",
+      "output": "definitions/vitality-class-representation-1.0.json"
+    },
+    {
+      "id": "https://fhai.example/profiles/tree-vitality-training-harz-west/1.0.0.json",
+      "source": "profile.json",
+      "output": "profile.json"
+    },
+    {
+      "id": "https://canopy.example/policies/imagery/4.json",
+      "source": "trust-policy.json",
+      "output": "trust-policy.json"
+    },
+    {
+      "id": "https://geodata.example/off/reports/dop20-harz-2026-02-qa.jwt",
+      "source": "reports/geodata-dop20-harz-2026-02-qa.credential.json",
+      "output": "reports/geodata-dop20-harz-2026-02-qa.jwt",
+      "credentialOutput": "reports/geodata-dop20-harz-2026-02-qa.credential.json",
+      "commit": false,
+      "sign": {
+        "key": "geodata",
+        "kid": "https://geodata.example/off/issuer#key-2026"
+      }
+    },
+    {
+      "id": "https://orbitview.example/off/reports/harz-mosaic-2024-07-v1.jwt",
+      "source": "reports/orbitview-harz-mosaic-2024-07-v1.credential.json",
+      "output": "reports/orbitview-harz-mosaic-2024-07-v1.jwt",
+      "credentialOutput": "reports/orbitview-harz-mosaic-2024-07-v1.credential.json",
+      "commit": false,
+      "sign": {
+        "key": "orbitview",
+        "kid": "https://orbitview.example/issuer#k1"
+      }
+    },
+    {
+      "id": "https://frsl.example/reports/2026-117.jwt",
+      "source": "reports/frsl-2026-117.credential.json",
+      "output": "reports/frsl-2026-117.jwt",
+      "credentialOutput": "reports/frsl-2026-117.credential.json",
+      "commit": false,
+      "sign": {
+        "key": "frsl",
+        "kid": "https://frsl.example/issuer#2026-a"
+      }
+    },
+    {
+      "id": "https://canopy.example/evaluations/2026-11-16-a.json",
+      "source": "requests/2026-11-16-a.json",
+      "output": "requests/2026-11-16-a.json"
+    },
+    {
+      "id": "https://canopy.example/evaluations/2026-11-16-b.json",
+      "source": "requests/2026-11-16-b.json",
+      "output": "requests/2026-11-16-b.json"
+    },
+    {
+      "id": "https://canopy.example/evaluations/2026-11-27-a.json",
+      "source": "requests/2026-11-27-a.json",
+      "output": "requests/2026-11-27-a.json"
+    },
+    {
+      "id": "https://canopy.example/decisions/2026-11-16-a",
+      "source": "decisions/2026-11-16-a.json",
+      "output": "expected-decisions/2026-11-16-a.json",
+      "index": false
+    },
+    {
+      "id": "https://canopy.example/decisions/2026-11-16-b",
+      "source": "decisions/2026-11-16-b.json",
+      "output": "expected-decisions/2026-11-16-b.json",
+      "index": false
+    },
+    {
+      "id": "https://canopy.example/decisions/2026-11-27-a",
+      "source": "decisions/2026-11-27-a.json",
+      "output": "expected-decisions/2026-11-27-a.json",
+      "index": false
+    }
+  ]
+}

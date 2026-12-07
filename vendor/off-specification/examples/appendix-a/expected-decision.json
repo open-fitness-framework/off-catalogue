@@ -1,0 +1,56 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "FitnessDecision",
+  "id": "https://city.example/decisions/2026-11-28-1",
+  "request": {
+    "id": "https://city.example/evaluations/2026-11-28-1.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "e059464a7f97c0e33f6837c2059c31982dc8cfd18fc2c8b0caffe9a45298c9b2"
+    }
+  },
+  "evaluator": {
+    "id": "https://city.example/off-evaluator",
+    "version": "0.3.0"
+  },
+  "decidedAt": "2026-11-28T12:00:03Z",
+  "evaluationStatus": "completed",
+  "result": "FIT",
+  "requirementResults": [
+    {
+      "id": "schema",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://validator.example/reports/2026-0042",
+          "assertion": "conformity",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    },
+    {
+      "id": "height-completeness",
+      "outcome": "PASS",
+      "reasons": [
+        "PREDICATE_SATISFIED"
+      ],
+      "acceptedTrace": [
+        {
+          "report": "https://validator.example/reports/2026-0042",
+          "assertion": "heightCompleteness",
+          "predicate": "PASS"
+        }
+      ],
+      "excludedTrace": []
+    }
+  ],
+  "errors": [],
+  "limitations": [
+    "Submitted-only evidence set; no discovery was performed.",
+    "No revocation channel was checked."
+  ]
+}

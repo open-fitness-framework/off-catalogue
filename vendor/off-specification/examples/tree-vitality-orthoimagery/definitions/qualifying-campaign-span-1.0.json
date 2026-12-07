@@ -1,0 +1,93 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "AssertionDefinition",
+  "id": "https://defs.eo-fitness.example/qualifying-campaign-span/1.0",
+  "version": "1.0.0",
+  "kind": "measurement",
+  "name": "Span of qualifying leaf-on campaigns",
+  "assessedProperty": "Number of years between the first and the last qualifying leaf-on campaign over the area of interest.",
+  "parameterSchema": {
+    "type": "object",
+    "required": [
+      "aoi",
+      "years",
+      "leafOnWindow",
+      "minCampaignCoverage"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "aoi": {
+        "type": "object",
+        "required": [
+          "bbox",
+          "crs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "crs": {
+            "const": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+          }
+        }
+      },
+      "years": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          }
+        }
+      },
+      "leafOnWindow": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "pattern": "^[0-1][0-9]-[0-3][0-9]$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^[0-1][0-9]-[0-3][0-9]$"
+          }
+        }
+      },
+      "minCampaignCoverage": {
+        "type": "string",
+        "pattern": "^(0|1)(\\.[0-9]+)?$"
+      }
+    }
+  },
+  "interpretation": "A valid pixel is not no-data and is not flagged as cloud, cloud shadow or haze by the cloud-masking procedure the assessment method declares. A leaf-on campaign is an acquisition campaign whose images were all taken within leafOnWindow (MM-DD, inclusive) of a year in the years range. A qualifying campaign is a leaf-on campaign in which valid pixels cover at least minCampaignCoverage, a decimal string, of the AOI. The value is the year of the last qualifying campaign minus the year of the first; with one qualifying campaign it is 0. bbox is west, south, east, north as decimal strings in the given CRS.",
+  "indeterminateCases": [
+    "No qualifying campaign exists: inconclusive, no value.",
+    "Acquisition dates cannot be determined: inconclusive, no value."
+  ],
+  "valueType": "integer",
+  "unit": "http://qudt.org/vocab/unit/YR",
+  "range": {
+    "minimum": "0"
+  },
+  "requiredDetails": {
+    "qualifyingCampaigns": "Array of the qualifying campaign identifiers, in the form YYYY-MM.",
+    "rejectedCampaigns": "Array of the leaf-on campaigns in the year range that do not qualify, in the form YYYY-MM."
+  },
+  "dimension": "https://defs.eo-fitness.example/dimensions/temporal-coverage"
+}

@@ -1,0 +1,93 @@
+{
+  "keys": {
+    "geoqa": "keys/TEST-ONLY-geoqa.private.jwk.json",
+    "netqa": "keys/TEST-ONLY-netqa.private.jwk.json"
+  },
+  "artifacts": [
+    {
+      "id": "https://defs.inspire-community.example/xsd-validity/1.0",
+      "source": "definitions/xsd-validity-1.0.json",
+      "output": "definitions/xsd-validity-1.0.json"
+    },
+    {
+      "id": "https://defs.inspire-community.example/link-node-connectivity-errors/1.0",
+      "source": "definitions/link-node-connectivity-errors-1.0.json",
+      "output": "definitions/link-node-connectivity-errors-1.0.json"
+    },
+    {
+      "id": "https://defs.inspire-community.example/link-sequence-continuity-errors/1.0",
+      "source": "definitions/link-sequence-continuity-errors-1.0.json",
+      "output": "definitions/link-sequence-continuity-errors-1.0.json"
+    },
+    {
+      "id": "https://defs.inspire-community.example/network-property-population/1.0",
+      "source": "definitions/network-property-population-1.0.json",
+      "output": "definitions/network-property-population-1.0.json"
+    },
+    {
+      "id": "https://inspire-community.example/profiles/tn-ro-technical-conformity/1.0.0.json",
+      "source": "profile.json",
+      "output": "profile.json"
+    },
+    {
+      "id": "https://inspire-coordination.example/policies/geoportal-listing/2.json",
+      "source": "trust-policy.json",
+      "output": "trust-policy.json"
+    },
+    {
+      "id": "https://geoqa.example/reports/2026-0311.jwt",
+      "source": "reports/geoqa-2026-0311.credential.json",
+      "output": "reports/geoqa-2026-0311.jwt",
+      "credentialOutput": "reports/geoqa-2026-0311.credential.json",
+      "commit": false,
+      "sign": {
+        "key": "geoqa",
+        "kid": "https://geoqa.example/issuer#2026"
+      }
+    },
+    {
+      "id": "https://netqa.example/reports/geobasis-tn-ro-2026-03.jwt",
+      "source": "reports/netqa-geobasis-tn-ro-2026-03.credential.json",
+      "output": "reports/netqa-geobasis-tn-ro-2026-03.jwt",
+      "credentialOutput": "reports/netqa-geobasis-tn-ro-2026-03.credential.json",
+      "commit": false,
+      "sign": {
+        "key": "netqa",
+        "kid": "https://netqa.example/issuer#bot-1"
+      }
+    },
+    {
+      "id": "https://geoqa.example/reports/2026-0514.jwt",
+      "source": "reports/geoqa-2026-0514.credential.json",
+      "output": "reports/geoqa-2026-0514.jwt",
+      "credentialOutput": "reports/geoqa-2026-0514.credential.json",
+      "commit": false,
+      "sign": {
+        "key": "geoqa",
+        "kid": "https://geoqa.example/issuer#2026"
+      }
+    },
+    {
+      "id": "https://inspire-coordination.example/evaluations/2026-03-23-geobasis-tn-ro.json",
+      "source": "requests/2026-03-23-geobasis-tn-ro.json",
+      "output": "requests/2026-03-23-geobasis-tn-ro.json"
+    },
+    {
+      "id": "https://inspire-coordination.example/evaluations/2026-05-15-geobasis-tn-ro.json",
+      "source": "requests/2026-05-15-geobasis-tn-ro.json",
+      "output": "requests/2026-05-15-geobasis-tn-ro.json"
+    },
+    {
+      "id": "https://inspire-coordination.example/decisions/2026-03-23-geobasis-tn-ro",
+      "source": "decisions/2026-03-23-geobasis-tn-ro.json",
+      "output": "expected-decisions/2026-03-23-geobasis-tn-ro.json",
+      "index": false
+    },
+    {
+      "id": "https://inspire-coordination.example/decisions/2026-05-15-geobasis-tn-ro",
+      "source": "decisions/2026-05-15-geobasis-tn-ro.json",
+      "output": "expected-decisions/2026-05-15-geobasis-tn-ro.json",
+      "index": false
+    }
+  ]
+}

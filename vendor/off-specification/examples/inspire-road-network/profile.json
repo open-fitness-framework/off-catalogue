@@ -1,0 +1,159 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "FitnessProfile",
+  "id": "https://inspire-community.example/profiles/tn-ro-technical-conformity",
+  "version": "1.0.0",
+  "name": "INSPIRE Road Transport Network, simplified technical conformity",
+  "purpose": {
+    "id": "https://inspire-community.example/purposes/inspire-tn-ro-publication",
+    "description": "Publish a road network as an INSPIRE Road Transport Network (TN-Ro 4.0) dataset whose schema, network topology and codelist-controlled properties are technically correct. Covers a simplified subset of INSPIRE requirements; not a statement of legal compliance."
+  },
+  "requirements": [
+    {
+      "id": "schema",
+      "description": "All GML files are valid against the TN-Ro 4.0 schemas.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.inspire-community.example/xsd-validity/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "414c0daf6fad95a49ad5dafe5d401274dba7a5ae2d2a2f03a0af318f10a7b563"
+          }
+        },
+        "parameters": {
+          "schemaBundle": {
+            "id": "https://inspire-community.example/bundles/tn-ro-4.0-schemas.zip",
+            "digest": {
+              "algorithm": "sha-256",
+              "value": "59ec626e40a918e61c887d8a9ac027c7a4a6c36a5c28e76258e5f3efc0fa4fa7"
+            }
+          }
+        }
+      },
+      "condition": {
+        "operator": "eq",
+        "expected": {
+          "type": "boolean",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "link-node",
+      "description": "No link–node topology errors at a tolerance of 1 cm.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.inspire-community.example/link-node-connectivity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "e264670d9a78f55776445ee55ce5a38c5833c605798c4b9e705feb68d6163b18"
+          }
+        },
+        "parameters": {
+          "linkType": "tn-ro:RoadLink",
+          "nodeType": "tn-ro:RoadNode",
+          "toleranceMetres": "0.01"
+        }
+      },
+      "condition": {
+        "operator": "eq",
+        "expected": {
+          "type": "integer",
+          "value": "0",
+          "unit": "http://qudt.org/vocab/unit/NUM"
+        }
+      }
+    },
+    {
+      "id": "sequences",
+      "description": "All road link sequences are continuous.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.inspire-community.example/link-sequence-continuity-errors/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "ea7bad45275f39979ed6a23cb5d1c2581da839a15f0e0683f1708b24b6b1b4f7"
+          }
+        },
+        "parameters": {
+          "sequenceType": "tn-ro:RoadLinkSequence",
+          "linkType": "tn-ro:RoadLink"
+        }
+      },
+      "condition": {
+        "operator": "eq",
+        "expected": {
+          "type": "integer",
+          "value": "0",
+          "unit": "http://qudt.org/vocab/unit/NUM"
+        }
+      }
+    },
+    {
+      "id": "road-class",
+      "description": "Every road link has exactly one functional road class from the INSPIRE codelist.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.inspire-community.example/network-property-population/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "6a9186f177ad09ee15d1e79938c70c9bd7a5160c82e9b46419885d144c15b9b2"
+          }
+        },
+        "parameters": {
+          "linkType": "tn-ro:RoadLink",
+          "propertyType": "tn-ro:FunctionalRoadClass",
+          "valueProperty": "functionalRoadClass",
+          "codelist": {
+            "id": "http://inspire.ec.europa.eu/codelist/FunctionalRoadClassValue",
+            "digest": {
+              "algorithm": "sha-256",
+              "value": "7965e401989285f07c5a357dd5cf12ea4c598ff9da83efc3d4343f38cbdd90e9"
+            }
+          }
+        }
+      },
+      "condition": {
+        "operator": "gte",
+        "expected": {
+          "type": "decimal",
+          "value": "1",
+          "unit": "http://qudt.org/vocab/unit/UNITLESS"
+        }
+      }
+    },
+    {
+      "id": "form-of-way",
+      "description": "Every road link has exactly one form of way from the INSPIRE codelist.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.inspire-community.example/network-property-population/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "6a9186f177ad09ee15d1e79938c70c9bd7a5160c82e9b46419885d144c15b9b2"
+          }
+        },
+        "parameters": {
+          "linkType": "tn-ro:RoadLink",
+          "propertyType": "tn-ro:FormOfWay",
+          "valueProperty": "formOfWay",
+          "codelist": {
+            "id": "http://inspire.ec.europa.eu/codelist/FormOfWayValue",
+            "digest": {
+              "algorithm": "sha-256",
+              "value": "c030d7539510aa38da1cf6f7e4a19fc9168651a8e8a9c107a99f07b8298b1f30"
+            }
+          }
+        }
+      },
+      "condition": {
+        "operator": "gte",
+        "expected": {
+          "type": "decimal",
+          "value": "1",
+          "unit": "http://qudt.org/vocab/unit/UNITLESS"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,233 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "FitnessProfile",
+  "id": "https://fhai.example/profiles/tree-vitality-training-harz-west",
+  "version": "1.0.0",
+  "name": "Orthoimagery for tree-vitality model training, western Harz",
+  "purpose": {
+    "id": "https://fhai.example/purposes/tree-vitality-model-training",
+    "description": "Train and validate a model that classifies crown defoliation of individual trees from leaf-on aerial or satellite imagery."
+  },
+  "requirements": [
+    {
+      "id": "coverage",
+      "description": "Valid pixels of the latest leaf-on campaign cover at least 95 % of the AOI.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.eo-fitness.example/aoi-valid-coverage/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "dff8df45c56a23283fbe12f21c4f769a97b17011416bb185a6a037bdbe8d528f"
+          }
+        },
+        "parameters": {
+          "aoi": {
+            "bbox": [
+              "10.40",
+              "51.70",
+              "10.60",
+              "51.82"
+            ],
+            "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+          },
+          "years": {
+            "from": 2018,
+            "to": 2025
+          },
+          "leafOnWindow": {
+            "start": "06-01",
+            "end": "08-31"
+          }
+        }
+      },
+      "condition": {
+        "operator": "gte",
+        "expected": {
+          "type": "decimal",
+          "value": "0.95",
+          "unit": "http://qudt.org/vocab/unit/UNITLESS"
+        }
+      }
+    },
+    {
+      "id": "gsd",
+      "description": "Ground sample distance of at most 20 cm.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.eo-fitness.example/ground-sample-distance/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "dea697abbda09c6bdc8108cb63f7f992b901d61177f634fa486c3fc374a74d69"
+          }
+        },
+        "parameters": {}
+      },
+      "condition": {
+        "operator": "lte",
+        "expected": {
+          "type": "decimal",
+          "value": "0.20",
+          "unit": "http://qudt.org/vocab/unit/M"
+        }
+      }
+    },
+    {
+      "id": "bands",
+      "description": "Red, green, blue and near-infrared bands in every raster.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.eo-fitness.example/band-composition/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "83523dab4dbe397171b6ed7c603d72cadc3a9cb7d3bbbc72cf6e3e22aee09d4e"
+          }
+        },
+        "parameters": {
+          "bands": [
+            "red",
+            "green",
+            "blue",
+            "nir"
+          ]
+        }
+      },
+      "condition": {
+        "operator": "eq",
+        "expected": {
+          "type": "boolean",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "span",
+      "description": "Qualifying campaigns span at least four years.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.eo-fitness.example/qualifying-campaign-span/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "4b954a07b3d1618d03788b52e71d81103c03fa16ae2059eb009e52693a58722a"
+          }
+        },
+        "parameters": {
+          "aoi": {
+            "bbox": [
+              "10.40",
+              "51.70",
+              "10.60",
+              "51.82"
+            ],
+            "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+          },
+          "years": {
+            "from": 2018,
+            "to": 2025
+          },
+          "leafOnWindow": {
+            "start": "06-01",
+            "end": "08-31"
+          },
+          "minCampaignCoverage": "0.90"
+        }
+      },
+      "condition": {
+        "operator": "gte",
+        "expected": {
+          "type": "integer",
+          "value": "4",
+          "unit": "http://qudt.org/vocab/unit/YR"
+        }
+      }
+    },
+    {
+      "id": "max-gap",
+      "description": "No more than three years between consecutive qualifying campaigns.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.eo-fitness.example/qualifying-campaign-max-gap/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "848e374af2c14382765cbbace6477d807d00336ed728e30e44915bdbb6219e15"
+          }
+        },
+        "parameters": {
+          "aoi": {
+            "bbox": [
+              "10.40",
+              "51.70",
+              "10.60",
+              "51.82"
+            ],
+            "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+          },
+          "years": {
+            "from": 2018,
+            "to": 2025
+          },
+          "leafOnWindow": {
+            "start": "06-01",
+            "end": "08-31"
+          },
+          "minCampaignCoverage": "0.90"
+        }
+      },
+      "condition": {
+        "operator": "lte",
+        "expected": {
+          "type": "integer",
+          "value": "3",
+          "unit": "http://qudt.org/vocab/unit/YR"
+        }
+      }
+    },
+    {
+      "id": "representation",
+      "description": "At least 150 visible reference trees in every vitality class.",
+      "statement": {
+        "definition": {
+          "id": "https://defs.eo-fitness.example/vitality-class-representation/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "8923a8a069626f117c635e9f674406af30e9fe6493ee0e14cfe0b95db52023b6"
+          }
+        },
+        "parameters": {
+          "aoi": {
+            "bbox": [
+              "10.40",
+              "51.70",
+              "10.60",
+              "51.82"
+            ],
+            "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+          },
+          "years": {
+            "from": 2018,
+            "to": 2025
+          },
+          "leafOnWindow": {
+            "start": "06-01",
+            "end": "08-31"
+          },
+          "minCampaignCoverage": "0.90",
+          "referenceInventory": {
+            "id": "https://fri.example/inventories/harz-vitality-reference/2025",
+            "digest": {
+              "algorithm": "sha-256",
+              "value": "ed60a4fb125fc63cc7dca81e48d61ec89398009e9b462a01773fe8b11eea51dd"
+            }
+          }
+        }
+      },
+      "condition": {
+        "operator": "gte",
+        "expected": {
+          "type": "integer",
+          "value": "150",
+          "unit": "http://qudt.org/vocab/unit/NUM"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "EvaluationRequest",
+  "id": "https://canopy.example/evaluations/2026-11-16-b",
+  "subject": {
+    "assetId": "https://orbitview.example/products/harz-mosaic",
+    "representationId": "https://orbitview.example/products/harz-mosaic/geotiff-3band",
+    "snapshotId": "https://orbitview.example/products/harz-mosaic/snapshots/2024-07-v1",
+    "digestKind": "content",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "b2788ae39007e6108a6eb310ac54edd5a4b47756b3f417dab8e347970654dd1e"
+    }
+  },
+  "scope": {
+    "kind": "whole"
+  },
+  "purpose": "https://fhai.example/purposes/tree-vitality-model-training",
+  "profile": {
+    "id": "https://fhai.example/profiles/tree-vitality-training-harz-west/1.0.0.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:profile.json"
+    }
+  },
+  "trustPolicy": {
+    "id": "https://canopy.example/policies/imagery/4.json",
+    "digest": {
+      "algorithm": "sha-256",
+      "value": "@digest:trust-policy.json"
+    }
+  },
+  "evaluatedAt": "2026-11-16T08:00:00Z",
+  "reportResources": [
+    {
+      "id": "https://orbitview.example/off/reports/harz-mosaic-2024-07-v1.jwt",
+      "digest": {
+        "algorithm": "sha-256",
+        "value": "@digest:reports/orbitview-harz-mosaic-2024-07-v1.jwt"
+      }
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "specVersion": "0.3-draft",
+  "type": "TrustPolicy",
+  "id": "https://canopy.example/policies/imagery",
+  "version": "4",
+  "trustedIssuers": [
+    {
+      "issuer": "https://geodata.example/off/issuer",
+      "keys": [
+        {
+          "id": "https://geodata.example/off/issuer#key-2026",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "weN_qaZ8xyA_ef_pR9Ni1tPdWbK_vA05Olg6IuJ1p9I",
+            "y": "V8tQB4Pf9OGWfUVi8NHgp-IR0r1Oy16asDjDFZfXokw"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.eo-fitness.example/ground-sample-distance/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "dea697abbda09c6bdc8108cb63f7f992b901d61177f634fa486c3fc374a74d69"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/band-composition/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "83523dab4dbe397171b6ed7c603d72cadc3a9cb7d3bbbc72cf6e3e22aee09d4e"
+          }
+        }
+      ]
+    },
+    {
+      "issuer": "https://orbitview.example/issuer",
+      "keys": [
+        {
+          "id": "https://orbitview.example/issuer#k1",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "oZCpFHN9Y-ydxqZdqLYRfuuI08ORAt3HcihqZUXr-wM",
+            "y": "BFfKfSwh28Hy97QKf1-x6vggIL2cx9bYCuniFJHvDSA"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.eo-fitness.example/ground-sample-distance/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "dea697abbda09c6bdc8108cb63f7f992b901d61177f634fa486c3fc374a74d69"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/band-composition/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "83523dab4dbe397171b6ed7c603d72cadc3a9cb7d3bbbc72cf6e3e22aee09d4e"
+          }
+        }
+      ]
+    },
+    {
+      "issuer": "https://frsl.example/issuer",
+      "keys": [
+        {
+          "id": "https://frsl.example/issuer#2026-a",
+          "algorithm": "ES256",
+          "key": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "GA8kpNiORkduPh5l2GFXEU7HlwfJJM4mPZeWMqTb_b4",
+            "y": "f02cQIFtxDv_NyOIhu3fOTzup3THMqZu6pFeKBATbsk"
+          }
+        }
+      ],
+      "allowedDefinitions": [
+        {
+          "id": "https://defs.eo-fitness.example/aoi-valid-coverage/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "dff8df45c56a23283fbe12f21c4f769a97b17011416bb185a6a037bdbe8d528f"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/qualifying-campaign-span/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "4b954a07b3d1618d03788b52e71d81103c03fa16ae2059eb009e52693a58722a"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/qualifying-campaign-max-gap/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "848e374af2c14382765cbbace6477d807d00336ed728e30e44915bdbb6219e15"
+          }
+        },
+        {
+          "id": "https://defs.eo-fitness.example/vitality-class-representation/1.0",
+          "digest": {
+            "algorithm": "sha-256",
+            "value": "8923a8a069626f117c635e9f674406af30e9fe6493ee0e14cfe0b95db52023b6"
+          }
+        }
+      ]
+    }
+  ],
+  "maxAssessmentAgeSeconds": 63072000
+}
