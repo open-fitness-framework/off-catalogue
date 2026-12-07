@@ -161,4 +161,19 @@ public abstract class BlobStoreContract {
       assertThat(hashStream(in)).isEqualTo(digest);
     }
   }
+
+  /** PROJ-12: a legal deletion removes the bytes; deleting a missing object is harmless. */
+  @Test
+  void deletesAnObjectAndAMissingOneIsHarmless() throws IOException {
+    Path file = randomFile(1024);
+    Sha256 digest = digestOf(file);
+    BlobStore store = store();
+    store.put(digest, file, 1024);
+    store.delete(digest);
+    assertThat(store.exists(digest)).isFalse();
+    assertThatThrownBy(() -> store.open(digest)).isInstanceOf(BlobNotFoundException.class);
+    store.delete(digest);
+    // Stored again after the deletion was lifted
+    assertThat(store.put(digest, file, 1024)).isEqualTo(BlobStore.PutOutcome.CREATED);
+  }
 }

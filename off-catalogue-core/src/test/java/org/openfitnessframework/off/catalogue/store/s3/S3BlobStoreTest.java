@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -242,5 +243,47 @@ class S3BlobStoreTest extends BlobStoreContract {
                 .errorCode(code)
                 .build())
         .build();
+  }
+
+  @Test
+  void deletesEveryVersionAndDeleteMarkerOfTheKeyWithGovernanceBypass() throws IOException {
+    Sha256 digest = putSmall();
+    String key = "sha256/" + digest.hex();
+    // An older version, a delete marker and a neighbour key that shares the prefix
+    s3.addVersion(key, new byte[] {1});
+    s3.versions.getOrDefault(key, new ArrayList<>()).add("m-old");
+    s3.addVersion(key + "-other", new byte[] {2});
+    store.delete(digest);
+    assertThat(s3.versions.get(key)).isEmpty();
+    assertThat(s3.objects).doesNotContainKey(key).containsKey(key + "-other");
+    assertThat(s3.bypassed).hasSize(3);
+    // Nothing left: no request adds a delete marker
+    store.delete(digest);
+    assertThat(s3.versions.get(key)).isEmpty();
+  }
+
+  @Test
+  void aStoreWithoutVersionListingDeletesTheObject() throws IOException {
+    Sha256 digest = putSmall();
+    s3.mode = FakeS3.Mode.NO_VERSIONING;
+    store.delete(digest);
+    assertThat(s3.objects).doesNotContainKey("sha256/" + digest.hex());
+  }
+
+  @Test
+  void versionsThatStayAreReportedAsUnavailable() throws IOException {
+    Sha256 digest = putSmall();
+    s3.mode = FakeS3.Mode.KEEP_VERSIONS;
+    assertThatThrownBy(() -> store.delete(digest))
+        .isInstanceOf(BlobStoreUnavailableException.class)
+        .hasMessageContaining("still lists versions");
+  }
+
+  @Test
+  void aRefusedDeletionIsUnavailable() throws IOException {
+    Sha256 digest = putSmall();
+    s3.mode = FakeS3.Mode.ACCESS_DENIED;
+    assertThatThrownBy(() -> store.delete(digest))
+        .isInstanceOf(BlobStoreUnavailableException.class);
   }
 }

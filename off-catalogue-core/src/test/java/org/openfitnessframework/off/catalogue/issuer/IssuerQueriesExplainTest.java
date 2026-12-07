@@ -188,4 +188,37 @@ class IssuerQueriesExplainTest {
         .doesNotContain("Seq Scan")
         .contains("issuer_kid_pkey");
   }
+
+  /** PROJ-12 AC-21: the recalculation of an issuer after a legal deletion uses indexes. */
+  @Test
+  void theRecalculationAfterADeletionUsesIndexes() throws SQLException {
+    String series = scalar("SELECT series FROM report LIMIT 1");
+    String kid = ISSUER + "/keys/1";
+    String kidKey = "0".repeat(64);
+    OffsetDateTime at = OffsetDateTime.of(2026, 12, 7, 12, 0, 0, 0, ZoneOffset.UTC);
+    assertThat(plan(IssuerQueries.SERIES_IS_EMPTY, series))
+        .doesNotContain("Seq Scan")
+        .contains("Index");
+    assertThat(plan(IssuerQueries.ISSUER_TIMES, ISSUER))
+        .doesNotContain("Seq Scan")
+        .contains("report_issuer_time");
+    assertThat(plan(IssuerQueries.KID_TIMES, ISSUER, kid, kid))
+        .doesNotContain("Seq Scan")
+        .contains("report_issuer_kid_time");
+    assertThat(plan(IssuerQueries.UPDATE_ENTRY, at, at, 1L, ISSUER))
+        .doesNotContain("Seq Scan")
+        .contains("issuer_entry_pkey");
+    assertThat(plan(IssuerQueries.DELETE_ENTRY, ISSUER))
+        .doesNotContain("Seq Scan")
+        .contains("issuer_entry_pkey");
+    assertThat(plan(IssuerQueries.UPDATE_KID, at, at, ISSUER, kidKey))
+        .doesNotContain("Seq Scan")
+        .contains("issuer_kid_pkey");
+    assertThat(plan(IssuerQueries.DELETE_KID, ISSUER, kidKey))
+        .doesNotContain("Seq Scan")
+        .contains("issuer_kid_pkey");
+    assertThat(plan(IssuerQueries.DELETE_KIDS, ISSUER))
+        .doesNotContain("Seq Scan")
+        .containsAnyOf("issuer_kid_pkey", "issuer_kid_recent");
+  }
 }

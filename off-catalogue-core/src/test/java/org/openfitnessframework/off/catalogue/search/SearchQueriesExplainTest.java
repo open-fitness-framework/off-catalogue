@@ -41,6 +41,14 @@ class SearchQueriesExplainTest {
   private static final String DEFINITION = "https://defs.example/d17";
   private static final String PURPOSE = "https://purposes.example/7";
 
+  /** The withdrawal mark of the seeded report {@code r}: a tenth is withdrawn. */
+  private static final String WITHDRAWN_REPORT =
+      " CASE WHEN r.n % 10 = 3 THEN r.stored_at + interval '1 day' END";
+
+  /** The withdrawal mark of the seeded profile: a tenth is withdrawn. */
+  private static final String WITHDRAWN_PROFILE =
+      " CASE WHEN n % 10 = 3 THEN stored_at + interval '1 day' END";
+
   private static TestDatabase postgres;
   private static HikariDataSource pool;
 
@@ -93,11 +101,12 @@ class SearchQueriesExplainTest {
           "INSERT INTO report_entry (digest, stored_at, issuer, asset_id, asset_key,"
               + " representation_id, representation_key, snapshot_id, snapshot_key, digest_kind,"
               + " subject_digest_algorithm, subject_digest, issued_at, valid_from, valid_until,"
-              + " assessment_ended_at, statement_count)"
+              + " assessment_ended_at, statement_count, withdrawn_at)"
               + " SELECT r.digest, r.stored_at, 'https://issuer-' || (r.n % 1000) || '.example/jwks',"
               + " p.asset, p.asset_key, p.rep, p.rep_key, p.snapshot, p.snapshot_key,"
               + " CASE WHEN r.n % 2 = 0 THEN 'content' ELSE 'manifest' END, 'sha-256',"
-              + " p.subject_digest, r.stored_at, r.stored_at, NULL, r.stored_at, 10"
+              + " p.subject_digest, r.stored_at, r.stored_at, NULL, r.stored_at, 10,"
+              + WITHDRAWN_REPORT
               + " FROM seed r JOIN snap p ON p.m = r.n % 10000");
       // Ten statements per report out of 200 definitions x 20 parameter values
       s.execute(
@@ -112,9 +121,11 @@ class SearchQueriesExplainTest {
       s.execute(
           "INSERT INTO report_statement (digest, statement_key, ref_key, definition_key,"
               + " parameters_key, stored_at, position, definition_id, definition_algorithm,"
-              + " definition_digest, parameters)"
+              + " definition_digest, parameters, withdrawn_at)"
               + " SELECT r.digest, t.sk, t.rk, t.dk, t.pk, r.stored_at, j, t.def, 'sha-256', t.dd,"
-              + " t.params FROM seed r CROSS JOIN generate_series(0, 9) j"
+              + " t.params,"
+              + WITHDRAWN_REPORT
+              + " FROM seed r CROSS JOIN generate_series(0, 9) j"
               + " JOIN stmt t ON t.d = (r.n + j * 37) % 200 AND t.q = (r.n + j) % 20");
       // 1,000 profiles with 50 requirements each, 50 purposes
       s.execute(
@@ -137,8 +148,9 @@ class SearchQueriesExplainTest {
               + " FROM pseed");
       s.execute(
           "INSERT INTO profile_entry (digest, stored_at, id, version, name, purpose_id,"
-              + " purpose_key) SELECT digest, stored_at, id, '1', 'P',"
-              + " 'https://purposes.example/' || (n % 50), k('https://purposes.example/' || (n % 50))"
+              + " purpose_key, withdrawn_at) SELECT digest, stored_at, id, '1', 'P',"
+              + " 'https://purposes.example/' || (n % 50), k('https://purposes.example/' || (n % 50)),"
+              + WITHDRAWN_PROFILE
               + " FROM pseed");
       s.execute(
           "INSERT INTO profile_requirement (digest, position, requirement_id, statement_key)"
@@ -146,12 +158,25 @@ class SearchQueriesExplainTest {
               + " JOIN stmt t ON t.d = (p.n + j) % 200 AND t.q = j % 20");
       s.execute(
           "INSERT INTO profile_definition (digest, ref_key, definition_key, stored_at, position,"
-              + " definition_id, definition_algorithm, definition_digest)"
-              + " SELECT p.digest, t.rk, t.dk, p.stored_at, j, t.def, 'sha-256', t.dd"
+              + " definition_id, definition_algorithm, definition_digest, withdrawn_at)"
+              + " SELECT p.digest, t.rk, t.dk, p.stored_at, j, t.def, 'sha-256', t.dd,"
+              + WITHDRAWN_PROFILE.replace("n %", "p.n %").replace("stored_at", "p.stored_at")
               + " FROM pseed p CROSS JOIN generate_series(0, 49) j"
               + " JOIN stmt t ON t.d = (p.n + j) % 200 AND t.q = 0");
+      // PROJ-12: a tenth of the reports and profiles withdrawn, 5,000 tombstones
+      s.execute(
+          "INSERT INTO artifact_withdrawal (digest, withdrawn_at)"
+              + " SELECT digest, stored_at + interval '1 day' FROM seed WHERE n % 10 = 3"
+              + " UNION ALL SELECT digest, stored_at + interval '1 day' FROM pseed WHERE n % 10 = 3");
+      s.execute(
+          "INSERT INTO artifact_tombstone (digest, artifact_type, deleted_at, reason)"
+              + " SELECT encode(sha256(convert_to('deleted ' || g, 'UTF8')), 'hex'), 'report',"
+              + " timestamptz '2026-07-01 00:00:00+00', 'personal-data'"
+              + " FROM generate_series(1, 5000) g");
       for (String table :
           List.of(
+              "artifact_withdrawal",
+              "artifact_tombstone",
               "artifact",
               "artifact_id",
               "report",
@@ -340,6 +365,68 @@ class SearchQueriesExplainTest {
     ReportFilter withDefinition =
         ReportFilter.builder().statements(statements).definition(DEFINITION, null, null).build();
     indexed(plan(SearchQueries.reports(withDefinition, keys, null, 101)));
+  }
+
+  /** PROJ-12 AC-21: every report search shape with {@code withdrawn=include} uses indexes. */
+  @Test
+  void everyReportSearchShapeIncludingWithdrawnReportsUsesIndexes() throws SQLException {
+    List<IndexedStatement> statements = new ArrayList<>();
+    for (int i = 0; i < 50; i++) {
+      statements.add(statement("https://defs.example/d" + (i * 3), "{\"p\":" + (i % 20) + "}"));
+    }
+    List<String> statementKeys = statements.stream().map(IndexedStatement::statementKey).toList();
+    String digest = hex(DEFINITION);
+    List<String> none = List.of();
+    List<String> profile = profileKeys();
+    record Shape(ReportFilter.Builder filter, List<String> keys) {}
+    List<Shape> shapes =
+        List.of(
+            new Shape(ReportFilter.builder(), none),
+            new Shape(ReportFilter.builder().assetId(ASSET), none),
+            new Shape(ReportFilter.builder().representationId(ASSET + "/gpkg"), none),
+            new Shape(ReportFilter.builder().snapshotId(SNAPSHOT), none),
+            new Shape(ReportFilter.builder().subjectDigest("content", hex(SNAPSHOT)), none),
+            new Shape(ReportFilter.builder().issuer(ISSUER), none),
+            new Shape(ReportFilter.builder().snapshotId(SNAPSHOT), profile),
+            new Shape(ReportFilter.builder(), profile),
+            new Shape(ReportFilter.builder().definition(DEFINITION, digest, null), none),
+            new Shape(ReportFilter.builder().definition(DEFINITION, null, "{\"p\":17}"), none),
+            new Shape(
+                ReportFilter.builder().snapshotId(SNAPSHOT).definition(DEFINITION, digest, null),
+                none),
+            new Shape(ReportFilter.builder().statements(statements), statementKeys),
+            new Shape(
+                ReportFilter.builder().snapshotId(SNAPSHOT).statements(statements), statementKeys));
+    for (Shape shape : shapes) {
+      ReportFilter filter = shape.filter().includeWithdrawn(true).build();
+      for (SearchCursor cursor : java.util.Arrays.asList(null, CURSOR)) {
+        String plan = plan(SearchQueries.reports(filter, shape.keys(), cursor, 101));
+        indexed(plan);
+        assertThat(plan).doesNotContain("withdrawn_at IS NULL");
+      }
+      // The default hides them
+      assertThat(
+              plan(
+                  SearchQueries.reports(
+                      shape.filter().includeWithdrawn(false).build(), shape.keys(), null, 101)))
+          .contains("withdrawn_at IS NULL");
+    }
+  }
+
+  /** PROJ-12 AC-21: the profile search with {@code withdrawn=include}, the tombstone lookup. */
+  @Test
+  void theProfileSearchesIncludingWithdrawnAndTheTombstoneUseIndexes() throws SQLException {
+    String digest = hex(DEFINITION);
+    for (ProfileFilter filter :
+        List.of(
+            new ProfileFilter(null, null, null, true),
+            new ProfileFilter(PURPOSE, null, null, true),
+            new ProfileFilter(null, DEFINITION, digest, true),
+            new ProfileFilter(PURPOSE, DEFINITION, null, true))) {
+      indexed(plan(SearchQueries.profiles(filter, null, 101)));
+      indexed(plan(SearchQueries.profiles(filter, CURSOR, 101)));
+    }
+    indexed(plan(SearchQueries.TOMBSTONE, hex("deleted 17")));
   }
 
   @Test
