@@ -11,7 +11,6 @@ import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jspecify.annotations.Nullable;
-import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -111,11 +110,11 @@ public final class Withdrawals {
           return new Result(artifact, at, inserted > 0);
         });
     if (result.changed()) {
-      LOG.info(
-          "artifact.withdrawn digest={} artifactType={} publisher={}",
-          digest,
-          result.artifact().type().specName(),
-          Publisher.quote(sub));
+      LOG.atInfo()
+          .setMessage("artifact.withdrawn")
+          .addKeyValue("digest", digest.toString())
+          .addKeyValue("artifactType", result.artifact().type().specName())
+          .log();
     }
     return result;
   }
@@ -143,11 +142,11 @@ public final class Withdrawals {
           return new Result(artifact, null, deleted > 0);
         });
     if (result.changed()) {
-      LOG.info(
-          "artifact.reinstated digest={} artifactType={} publisher={}",
-          digest,
-          result.artifact().type().specName(),
-          Publisher.quote(sub));
+      LOG.atInfo()
+          .setMessage("artifact.reinstated")
+          .addKeyValue("digest", digest.toString())
+          .addKeyValue("artifactType", result.artifact().type().specName())
+          .log();
     }
     return result;
   }

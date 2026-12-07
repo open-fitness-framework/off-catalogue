@@ -46,13 +46,17 @@ class MeteredBlobStoreTest {
     assertThat(store.exists(digest)).isTrue();
     assertThat(store.exists(other)).isFalse();
     store.checkAccess();
+    double deleted = count("delete", CatalogueMetrics.SUCCESS);
+    store.delete(digest);
+    assertThat(store.exists(digest)).isFalse();
+    assertThat(count("delete", CatalogueMetrics.SUCCESS) - deleted).isEqualTo(1);
 
     assertThat(count("put", "created") - created).isEqualTo(1);
     assertThat(count("put", "exists") - exists).isEqualTo(1);
     assertThat(count("open", "found") - found).isEqualTo(1);
     assertThat(count("open", "not_found") - notFound).isEqualTo(1);
     assertThat(count("exists", "found") - existsFound).isEqualTo(1);
-    assertThat(count("exists", "not_found") - existsMissing).isEqualTo(1);
+    assertThat(count("exists", "not_found") - existsMissing).isEqualTo(2);
     assertThat(count("check", CatalogueMetrics.SUCCESS) - check).isEqualTo(1);
     assertThat(store.kind()).isEqualTo("file");
     store.close();
@@ -64,6 +68,10 @@ class MeteredBlobStoreTest {
     MeteredBlobStore store = new MeteredBlobStore(new Failing(closed));
     double before = count("check", CatalogueMetrics.FAILURE);
     double openBefore = count("open", CatalogueMetrics.FAILURE);
+    double deleteBefore = count("delete", CatalogueMetrics.FAILURE);
+    assertThatThrownBy(() -> store.delete(Sha256.of(new byte[0])))
+        .isInstanceOf(BlobStoreUnavailableException.class);
+    assertThat(count("delete", CatalogueMetrics.FAILURE) - deleteBefore).isEqualTo(1);
 
     assertThatThrownBy(store::checkAccess).isInstanceOf(BlobStoreUnavailableException.class);
     assertThatThrownBy(() -> store.open(Sha256.of(new byte[0])))
@@ -95,6 +103,11 @@ class MeteredBlobStoreTest {
 
     @Override
     public boolean exists(Sha256 digest) {
+      throw down();
+    }
+
+    @Override
+    public void delete(Sha256 digest) {
       throw down();
     }
 
@@ -134,6 +147,9 @@ class MeteredBlobStoreTest {
     public boolean exists(Sha256 digest) {
       return false;
     }
+
+    @Override
+    public void delete(Sha256 digest) {}
 
     @Override
     public void checkAccess() {}

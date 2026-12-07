@@ -114,7 +114,7 @@ Components that are not configured are not listed in `/health`. `/readyz` fails 
 | `ofc_issuer_jwks_cache_requests_total` | counter | `result` (`hit`, `miss`) | look-ups of an issuer key; a miss may fetch |
 | `ofc_issuer_jwks_cache_entries` | gauge | – | issuers held in the issuer JWKS cache (at most 1,000) |
 | `ofc_artifacts_stored_total` | counter | `artifact_type` (all artifact types, reports included) | new digests stored |
-| `ofc_blob_store_operations_total` | counter | `operation` (`put`, `open`, `exists`, `check`), `result` (`created`, `exists`, `found`, `not_found`, `success`, `failure`) | operations on the blob store (S3 or file) |
+| `ofc_blob_store_operations_total` | counter | `operation` (`put`, `open`, `exists`, `delete`, `check`), `result` (`created`, `exists`, `found`, `not_found`, `success`, `failure`) | operations on the blob store (S3 or file) |
 | `ofc_db_pool_connections` | gauge | `state` (`active`, `idle`, `pending`) | connections of the database pool; `pending` = threads waiting for one |
 | `ofc_db_query_duration_seconds` | histogram | `query` (the name of a query constant such as `ArtifactQueries.FIND_BY_DIGEST`, `ReportSearch.search`, `IssuerDirectory.list`, or `other`) | duration of database statements |
 | `jvm_*`, `process_*` | various | standard labels of the Prometheus Java client (e.g. memory `area`, `pool`, GC name) | the standard JVM and process metrics, including `process_resident_memory_bytes` |
@@ -126,7 +126,7 @@ Components that are not configured are not listed in `/health`. `/readyz` fails 
 |---|---|---|---|
 | `server.started` | INFO | `port`, `blobStore` (`s3`, `file`), `metricsPort` (only with metrics on) | `ofc serve` listens |
 | `server.stopping` | INFO | – | `ofc serve` is stopped |
-| `http.request` | DEBUG (reads: `GET`, `HEAD`, `POST /v1/reports/search`), INFO (writes: `POST /v1/reports`, `/v1/artifacts`, `/v1/definitions`, `/v1/profiles`) | `method`, `route` (route template, never the path or query string), `status`, `code` (when there is a problem code), `durationMs` | end of every request on the API port, also for a client that disconnected |
+| `http.request` | DEBUG (reads: `GET`, `HEAD`, `POST /v1/reports/search`), INFO (writes: `POST /v1/reports`, `/v1/artifacts`, `/v1/definitions`, `/v1/profiles`, `PUT` and `DELETE /v1/artifacts/sha256/{hex}/withdrawal`) | `method`, `route` (route template, never the path or query string), `status`, `code` (when there is a problem code), `durationMs` | end of every request on the API port, also for a client that disconnected |
 | `request.failed` | ERROR | `error`, `stackTrace` | an unexpected error, answered `500 INTERNAL_ERROR` |
 | `library.log` | WARN, ERROR | `logger`, `message`, `error` (with an exception) | a log line of a library |
 | `gateway.not_configured` | INFO | – | start without gateway settings: writes are off |
@@ -156,6 +156,14 @@ Components that are not configured are not listed in `/health`. `/readyz` fails 
 | `blob_store.unavailable` | ERROR (configuration problem), WARN | `error`, `cause` | the blob store cannot be used |
 | `blob_store.read_failed` | WARN | `digest`, `error` | reading a blob failed after the headers were sent |
 | `blob_store.close_failed` | WARN | `error` | closing the blob store at shutdown failed |
+| `artifact.withdrawn` | INFO | `digest`, `artifactType` | a digest was withdrawn from search (PROJ-12); not logged when it already was |
+| `artifact.reinstated` | INFO | `digest`, `artifactType` | a withdrawn digest was reinstated |
+| `artifact.withdrawal_rejected` | INFO | `code` | `PUT /v1/artifacts/sha256/{hex}/withdrawal` refused |
+| `artifact.reinstatement_rejected` | INFO | `code` | `DELETE /v1/artifacts/sha256/{hex}/withdrawal` refused |
+| `artifact.deleted` | INFO | `digest`, `artifactType`, `deletedAt`, `reason` (the category) | `ofc artifact delete`: tombstone written, rows erased |
+| `artifact.deletion_completed` | INFO | `digest`, `artifactType`, `deletedAt`, `reason` (of the first deletion) | `ofc artifact delete` for a digest already deleted: what was left is done |
+| `artifact.deletion_incomplete` | ERROR | `digest`, `cause` | the blob store could not remove the bytes of a deleted digest (exit `3`; run the command again) |
+| `artifact.deletion_lifted` | INFO | `digest` | `ofc artifact lift-deletion` |
 | `definition.published` | INFO | `digest`, `outcome` (`stored`, `unchanged`) | `POST /v1/definitions` succeeded |
 | `profile.published` | INFO | `digest`, `outcome` (`stored`, `unchanged`) | `POST /v1/profiles` succeeded |
 | `publication.rejected` | INFO | `endpoint` (`definition`, `profile`), `code`, `violations` (list of codes, when there are any) | a publication was refused |

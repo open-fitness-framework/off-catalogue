@@ -3,7 +3,6 @@ package org.openfitnessframework.off.catalogue.server;
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.Context;
 import java.util.Objects;
-import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.server.gateway.Authenticator;
 import org.openfitnessframework.off.catalogue.server.gateway.Caller;
 import org.openfitnessframework.off.catalogue.store.Sha256;
@@ -52,10 +51,8 @@ public final class WithdrawalRoutes {
   }
 
   private void change(Context ctx, boolean withdraw) {
-    String publisher = null;
     try {
       Caller caller = authenticator.authenticate(ctx);
-      publisher = Publisher.quote(caller.sub());
       if (!caller.publisher()) {
         throw new ProblemException(
             ProblemCode.PUBLISHER_ROLE_REQUIRED, "Withdrawing needs the publisher role.");
@@ -88,11 +85,16 @@ public final class WithdrawalRoutes {
           .contentType("application/json")
           .result(JSON.writeValueAsBytes(artifacts.metadataBody(result.artifact())));
     } catch (ProblemException e) {
-      String event = withdraw ? "artifact.withdrawal_rejected" : "artifact.reinstatement_rejected";
-      if (publisher == null) {
-        LOG.info("{} code={}", event, e.code());
+      if (withdraw) {
+        LOG.atInfo()
+            .setMessage("artifact.withdrawal_rejected")
+            .addKeyValue("code", e.code().name())
+            .log();
       } else {
-        LOG.info("{} code={} publisher={}", event, e.code(), publisher);
+        LOG.atInfo()
+            .setMessage("artifact.reinstatement_rejected")
+            .addKeyValue("code", e.code().name())
+            .log();
       }
       throw e;
     }

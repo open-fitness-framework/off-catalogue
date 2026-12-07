@@ -50,6 +50,8 @@ The OFC is a service with no UI. "Manual" testing ran in-process: the real Javal
 - ✅ EC-11: a store without version listing (501) falls back to deleting the single object.
 - ✅ EC-12: a store and a deletion share the per-digest advisory lock, and the tombstone is checked in the store transaction. A blob that slipped past the early check is removed when the deletion runs again (documented in the runbook).
 
+- Events: the eight events of this feature are in the event catalogue of `docs/operations.md` (PROJ-13 was merged first); `EventCatalogueTest` checks that code and catalogue agree.
+
 ## Bugs
 None open. Found and fixed during QA: the fake S3 recorded no version for a conditional PUT (test helper only); the migration counts in `OfcTest` and the migration tests now account for V8.
 

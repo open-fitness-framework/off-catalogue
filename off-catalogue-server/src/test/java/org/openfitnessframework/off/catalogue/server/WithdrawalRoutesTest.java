@@ -272,7 +272,17 @@ class WithdrawalRoutesTest {
   }
 
   private List<String> logLines() {
-    return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    // The event name and its fields as "event key=value …"
+    return logs.list.stream()
+        .map(e -> {
+          StringBuilder line = new StringBuilder(e.getFormattedMessage());
+          if (e.getKeyValuePairs() != null) {
+            e.getKeyValuePairs()
+                .forEach(kv -> line.append(' ').append(kv.key).append('=').append(kv.value));
+          }
+          return line.toString();
+        })
+        .toList();
   }
 
   private String uploadMethod(String sub, String content) throws Exception {
