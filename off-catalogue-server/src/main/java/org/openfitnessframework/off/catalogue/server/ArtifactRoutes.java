@@ -6,9 +6,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.openfitnessframework.off.catalogue.ingest.ReportInfo;
 import org.openfitnessframework.off.catalogue.ingest.ReportRecords;
@@ -22,6 +24,7 @@ import org.openfitnessframework.off.catalogue.store.BlobStoreUnavailableExceptio
 import org.openfitnessframework.off.catalogue.store.DocumentSummary;
 import org.openfitnessframework.off.catalogue.store.InvalidCursorException;
 import org.openfitnessframework.off.catalogue.store.Sha256;
+import org.openfitnessframework.off.catalogue.store.Tombstone;
 import org.openfitnessframework.off.catalogue.store.VersionsPage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -113,6 +116,8 @@ public final class ArtifactRoutes {
         content = store.open(artifact);
       }
     } catch (BlobNotFoundException e) {
+      // EC-8: deleted for a legal reason since it was found
+      refuseIfDeleted(artifact.digest());
       throw bytesMissing(artifact);
     } catch (BlobStoreUnavailableException e) {
       throw blobStoreUnavailable(e);
@@ -220,6 +225,8 @@ public final class ArtifactRoutes {
                     ProblemCode.INVALID_DIGEST,
                     "digest must be 64 lowercase hexadecimal characters."));
     if (!store.isHeldUnder(id, digest)) {
+      // PROJ-12: a deleted digest answers 410 under any id
+      refuseIfDeleted(digest);
       throw new ProblemException(
           ProblemCode.ARTIFACT_NOT_FOUND, "The catalogue does not hold this id with this digest.");
     }
@@ -253,6 +260,9 @@ public final class ArtifactRoutes {
     body.put("idsTruncated", ids.size() > MAX_IDS);
     body.put("href", urls.artifactBytes(artifact.digest().hex()));
     store.publisherLabel(artifact.digest()).ifPresent(label -> body.put("publisherLabel", label));
+    store
+        .withdrawnAt(artifact.digest())
+        .ifPresent(at -> body.put("withdrawnAt", DateTimeFormatter.ISO_INSTANT.format(at)));
     ReportRecords records = reports;
     if (records != null && artifact.type() == ArtifactType.REPORT) {
       records.find(artifact.digest()).ifPresent(report -> body.set("report", report(report)));
@@ -349,6 +359,10 @@ public final class ArtifactRoutes {
     if (version != null) {
       node.put("version", version);
     }
+    Instant withdrawnAt = ref.withdrawnAt();
+    if (withdrawnAt != null) {
+      node.put("withdrawnAt", DateTimeFormatter.ISO_INSTANT.format(withdrawnAt));
+    }
     return node;
   }
 
@@ -374,11 +388,21 @@ public final class ArtifactRoutes {
   }
 
   private Artifact findOr404(Sha256 digest) {
-    return store
-        .find(digest)
-        .orElseThrow(() ->
-            new ProblemException(
-                ProblemCode.ARTIFACT_NOT_FOUND, "The catalogue does not hold this digest."));
+    Optional<Artifact> found = store.find(digest);
+    if (found.isPresent()) {
+      return found.get();
+    }
+    refuseIfDeleted(digest);
+    throw new ProblemException(
+        ProblemCode.ARTIFACT_NOT_FOUND, "The catalogue does not hold this digest.");
+  }
+
+  /** PROJ-12 AC-15: {@code 410 ARTIFACT_DELETED} for a digest with a tombstone. */
+  private void refuseIfDeleted(Sha256 digest) {
+    Optional<Tombstone> tombstone = store.tombstone(digest);
+    if (tombstone.isPresent()) {
+      throw Problems.deleted(tombstone.get(), 410);
+    }
   }
 
   private static String requiredId(QueryParameters query) {

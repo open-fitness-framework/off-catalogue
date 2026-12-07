@@ -73,7 +73,8 @@ public final class SearchRoutes {
           "digest",
           "issuer",
           "limit",
-          "cursor");
+          "cursor",
+          "withdrawn");
 
   private final ReportSearch reports;
   private final ProfileSearch profiles;
@@ -139,6 +140,7 @@ public final class SearchRoutes {
           ProblemCode.MISSING_PARAMETER, "profile and profileDigest go together.");
     }
     putIfPresent(given, "profileDigest", profileDigest);
+    boolean includeWithdrawn = withdrawn(query, given);
     int limit = ArtifactRoutes.limit(query);
     String cursor = cursor(ArtifactRoutes.single(query, "cursor", ProblemCode.INVALID_CURSOR));
     ReportFilter filter =
@@ -150,6 +152,7 @@ public final class SearchRoutes {
             .issuer(issuer)
             .definition(definition, definitionDigest, parameters)
             .profile(profile, profileDigest == null ? null : new Sha256(profileDigest))
+            .includeWithdrawn(includeWithdrawn)
             .build();
     ReportPage page;
     try {
@@ -171,6 +174,25 @@ public final class SearchRoutes {
       ctx.header("Link", "<" + url + ">; rel=\"next\"");
     }
     answer(ctx, body);
+  }
+
+  /** The values of {@code withdrawn} (PROJ-12): {@code exclude} (default) and {@code include}. */
+  private static final String EXCLUDE = "exclude";
+
+  private static final String INCLUDE = "include";
+
+  /** {@code withdrawn=exclude|include}, once; whether withdrawn items are listed. */
+  private static boolean withdrawn(QueryParameters query, Map<String, String> given) {
+    String value = ArtifactRoutes.single(query, "withdrawn", ProblemCode.INVALID_WITHDRAWN);
+    if (value == null) {
+      return false;
+    }
+    if (!value.equals(EXCLUDE) && !value.equals(INCLUDE)) {
+      throw new ProblemException(
+          ProblemCode.INVALID_WITHDRAWN, "withdrawn must be exclude or include.");
+    }
+    given.put("withdrawn", value);
+    return value.equals(INCLUDE);
   }
 
   /** A single filter value: 1 to 2048 characters, not repeated, decodable. */
@@ -364,6 +386,12 @@ public final class SearchRoutes {
       }
       int limit = limit(object, violations);
       String cursor = string(object, "cursor", violations);
+      String withdrawn = string(object, "withdrawn", violations);
+      if (withdrawn != null && !withdrawn.equals(EXCLUDE) && !withdrawn.equals(INCLUDE)) {
+        violations.add(
+            new ProblemException.Violation(
+                "INVALID_WITHDRAWN", "/withdrawn", "withdrawn must be exclude or include"));
+      }
       if (!violations.isEmpty()) {
         throw invalidSearch(violations);
       }
@@ -375,6 +403,7 @@ public final class SearchRoutes {
               .subjectDigest(digestKind, digest)
               .issuer(issuer)
               .statements(statements)
+              .includeWithdrawn(INCLUDE.equals(withdrawn))
               .build();
       return new SearchBody(filter, limit, cursor);
     }
@@ -493,11 +522,16 @@ public final class SearchRoutes {
           "definitionDigest is accepted only together with definition.");
     }
     putIfPresent(given, "definitionDigest", definitionDigest);
+    boolean includeWithdrawn = withdrawn(query, given);
     int limit = ArtifactRoutes.limit(query);
     String cursor = cursor(ArtifactRoutes.single(query, "cursor", ProblemCode.INVALID_CURSOR));
     ProfilePage page;
     try {
-      page = profiles.page(new ProfileFilter(purpose, definition, definitionDigest), cursor, limit);
+      page =
+          profiles.page(
+              new ProfileFilter(purpose, definition, definitionDigest, includeWithdrawn),
+              cursor,
+              limit);
     } catch (InvalidSearchCursorException e) {
       throw invalidCursor();
     }
@@ -517,6 +551,7 @@ public final class SearchRoutes {
         pin.put("id", ref.id());
         digest(pin.putObject("digest"), ref.algorithm(), ref.digest());
       }
+      withdrawnAt(node, item.withdrawnAt());
     }
     String next = page.next();
     if (next != null) {
@@ -583,8 +618,16 @@ public final class SearchRoutes {
         ArrayNode list = node.putArray("matches");
         item.matches().forEach(list::add);
       }
+      withdrawnAt(node, item.withdrawnAt());
     }
     return body;
+  }
+
+  /** PROJ-12 AC-6: every listed item that is withdrawn has {@code withdrawnAt}; others none. */
+  private static void withdrawnAt(ObjectNode node, @Nullable Instant at) {
+    if (at != null) {
+      node.put("withdrawnAt", time(at));
+    }
   }
 
   private static void digest(ObjectNode node, String algorithm, String value) {

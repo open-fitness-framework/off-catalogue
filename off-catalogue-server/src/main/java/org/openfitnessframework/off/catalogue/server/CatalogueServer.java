@@ -6,6 +6,7 @@ import io.javalin.config.RoutesConfig;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Consumer;
+import org.openfitnessframework.off.catalogue.store.ArtifactDeletedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,9 +102,11 @@ public final class CatalogueServer {
       config.requestLogger.http(RequestLog::end);
       health.register(config.routes);
       config.routes.get("/openapi.json", ctx -> ctx.contentType(JSON).result(openApiJson.clone()));
+      config.routes.exception(ProblemException.class, (e, ctx) -> Problems.write(ctx, e));
+      // PROJ-12: a read of a legally deleted digest
       config.routes.exception(
-          ProblemException.class,
-          (e, ctx) -> Problems.write(ctx, e.code(), e.detail(), e.violations()));
+          ArtifactDeletedException.class,
+          (e, ctx) -> Problems.write(ctx, Problems.deleted(e.tombstone(), 410)));
       config.routes.exception(
           Exception.class,
           (e, ctx) -> {

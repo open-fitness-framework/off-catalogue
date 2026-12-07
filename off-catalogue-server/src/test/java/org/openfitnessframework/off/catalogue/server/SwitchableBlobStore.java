@@ -62,6 +62,12 @@ final class SwitchableBlobStore implements BlobStore {
   }
 
   @Override
+  public void delete(Sha256 digest) {
+    check();
+    delegate.delete(digest);
+  }
+
+  @Override
   public void checkAccess() {
     check();
     delegate.checkAccess();
