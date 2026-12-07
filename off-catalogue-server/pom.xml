@@ -44,6 +44,17 @@
       <groupId>org.open-fitness-framework</groupId>
       <artifactId>off-catalogue-core</artifactId>
     </dependency>
+    <!-- Parses the DCAT view as JSON-LD and Turtle (PROJ-15 AC-19) -->
+    <dependency>
+      <groupId>org.eclipse.rdf4j</groupId>
+      <artifactId>rdf4j-rio-jsonld</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.rdf4j</groupId>
+      <artifactId>rdf4j-rio-turtle</artifactId>
+      <scope>test</scope>
+    </dependency>
     <!-- Signed test reports with keys generated at test time (PROJ-7) -->
     <dependency>
       <groupId>org.open-fitness-framework</groupId>

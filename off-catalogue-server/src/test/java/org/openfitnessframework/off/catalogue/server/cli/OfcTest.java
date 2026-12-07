@@ -88,6 +88,18 @@ class OfcTest {
   }
 
   @Test
+  void anInvalidOperatorSettingIsAUsageErrorNamingIt() {
+    assertThat(ofc().execute("serve", "--operator-url", "lab.example")).isEqualTo(Ofc.EXIT_USAGE);
+    assertThat(err.toString()).contains("Invalid OFC_OPERATOR_URL");
+  }
+
+  @Test
+  void anInvalidContactEmailIsAUsageError() {
+    assertThat(ofc().execute("serve", "--contact-email", "nobody")).isEqualTo(Ofc.EXIT_USAGE);
+    assertThat(err.toString()).contains("Invalid OFC_CONTACT_EMAIL");
+  }
+
+  @Test
   void printsTheVersion() {
     assertThat(ofc().execute("version")).isZero();
     assertThat(out.toString()).startsWith("ofc ").contains("OFF specification 0.3-draft");
@@ -119,7 +131,7 @@ class OfcTest {
     };
     assertThat(ofc().execute(args)).isZero();
     assertThat(ofc().execute(args)).isZero();
-    assertThat(out.toString()).contains("Migrations applied: 8").contains("Migrations applied: 0");
+    assertThat(out.toString()).contains("Migrations applied: 9").contains("Migrations applied: 0");
   }
 
   @Test

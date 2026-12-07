@@ -89,6 +89,6 @@ ${r.algorithm()}:${r.digest()} <span class="note">(not held by this catalogue)</
 @endif
 <h2 id="payload-title">Payload</h2>
 <p class="small">Readable view, the artifact is the stored bytes.</p>
-<div class="panel"><pre aria-labelledby="payload-title">${page.payload()}</pre></div>
+<div class="panel" role="region" aria-labelledby="payload-title"><pre>${page.payload()}</pre></div>
 <p><a class="btn btn--secondary" href="${page.held().download()}">Download the JWS</a></p>
 `)
