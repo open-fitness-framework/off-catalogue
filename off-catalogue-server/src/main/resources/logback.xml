@@ -7,6 +7,8 @@
   properties before the first line. Levels: OFC_LOG_LEVEL for the OFC's loggers, libraries from WARN (set by LogSettings).
 -->
 <configuration>
+  <!-- Logback's own status messages are not JSON and would mix with command results: never printed -->
+  <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <target>${ofc.log.target:-System.out}</target>
     <encoder class="org.openfitnessframework.off.catalogue.server.logging.JsonLineEncoder"/>
