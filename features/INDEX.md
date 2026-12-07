@@ -19,7 +19,7 @@ Next free ID: PROJ-17
 | PROJ-11 | Specification guides end to end: the OVA request builder's scenarios served by the OFC alone | Product | Roadmap | |
 | PROJ-12 | Withdrawal and legal deletion: owner withdrawal from search, operator deletion with tombstone | Product | Roadmap | |
 | PROJ-13 | Application observability: JSON logs with request ids and an event catalogue, `/metrics` on a management port | Product | Planned | [PROJ-13-observability](PROJ-13-observability/) |
-| PROJ-14 | Release: versioned image on GHCR (tag, checks and E2E on the built image, approval, SBOM and provenance, GitHub Release) | Product | Planned | [PROJ-14-release](PROJ-14-release/) |
+| PROJ-14 | Release: versioned image on GHCR (tag, checks and E2E on the built image, approval, SBOM and provenance, GitHub Release) | Product | Done | [PROJ-14-release](PROJ-14-release/) |
 | PROJ-15 | Read-only web pages and DCAT view | Product | Roadmap | |
 | PROJ-16 | Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations): upload limits, media-type allowlist | Product | Done | [PROJ-16-artifact-upload](PROJ-16-artifact-upload/) |
 
