@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
 import org.openfitnessframework.off.catalogue.store.FileBlobStore;
 import org.openfitnessframework.off.catalogue.store.Sha256;
@@ -121,8 +122,8 @@ class OwnershipAdminTest {
     assertThatThrownBy(() -> put(ALICE, "profile", "urn:x:a", "{\"a\":3}"))
         .isInstanceOf(StoreRejectedException.class);
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
-        .containsExactly("ownership.reassigned id=urn:x:a ids=1 publisher=\"bob-sub\"");
+        .extracting(LogEvents::text)
+        .containsExactly("ownership.reassigned id=urn:x:a ids=1 newPublisher=bob-sub");
   }
 
   @Test
@@ -229,7 +230,7 @@ class OwnershipAdminTest {
     assertThat(owner("urn:x:new")).isEqualTo("alice-sub");
 
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
+        .extracting(LogEvents::text)
         .containsExactly("publisher.pseudonymised pseudonym=" + pseudonym + " ids=1 provenance=6")
         .noneMatch(m -> m.contains("alice-sub"));
   }

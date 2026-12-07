@@ -10,6 +10,7 @@ import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.transaction.TransactionIsolationLevel;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.db.Jdbis;
 
 /**
  * The profile search (PROJ-8 AC-16): one keyset page of the profiles that serve a purpose and/or
@@ -25,7 +26,7 @@ public final class ProfileSearch {
    * @param dataSource the catalogue database (migrated)
    */
   public ProfileSearch(DataSource dataSource) {
-    this.jdbi = Jdbi.create(Objects.requireNonNull(dataSource, "dataSource"));
+    this.jdbi = Jdbis.create(Objects.requireNonNull(dataSource, "dataSource"));
   }
 
   /**

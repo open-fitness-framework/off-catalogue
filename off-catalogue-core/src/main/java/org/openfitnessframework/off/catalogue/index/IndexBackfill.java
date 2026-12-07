@@ -10,6 +10,7 @@ import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jspecify.annotations.Nullable;
+import org.openfitnessframework.off.catalogue.db.Jdbis;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 import org.openfitnessframework.off.core.Validation;
 import org.openfitnessframework.off.core.model.FitnessProfile;
@@ -46,7 +47,7 @@ public final class IndexBackfill {
    * @throws IllegalStateException if a stored document cannot be read by off-core any more
    */
   public static Result run(DataSource dataSource) {
-    Jdbi jdbi = Jdbi.create(Objects.requireNonNull(dataSource, "dataSource"));
+    Jdbi jdbi = Jdbis.create(Objects.requireNonNull(dataSource, "dataSource"));
     int reports = 0;
     String after = "";
     while (true) {

@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseSettings;
 import org.openfitnessframework.off.catalogue.db.Migrations;
@@ -377,7 +378,7 @@ class PublicationRoutesTest {
   }
 
   private List<String> logLines() {
-    return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    return logs.list.stream().map(LogEvents::text).toList();
   }
 
   private Socket raw(String path, String... headerLines) throws IOException {
@@ -537,7 +538,7 @@ class PublicationRoutesTest {
     assertThat(logLines())
         .contains(
             "publication.rejected endpoint=definition code=INVALID_DEFINITION"
-                + " violations=MISSING_MEMBER publisher=\"publisher-1\"");
+                + " violations=MISSING_MEMBER");
   }
 
   @Test
@@ -591,10 +592,7 @@ class PublicationRoutesTest {
         publish(PROFILES, profile(SMOKE, "1", smokeRequirement("s", pin(SMOKE, document)))),
         409,
         "CONFLICTING_ID_TYPE");
-    assertThat(logLines())
-        .contains(
-            "publication.rejected endpoint=definition code=VERSION_TAKEN"
-                + " publisher=\"publisher-1\"");
+    assertThat(logLines()).contains("publication.rejected endpoint=definition code=VERSION_TAKEN");
   }
 
   @Test
@@ -755,9 +753,7 @@ class PublicationRoutesTest {
     assertThat(artifactRows()).isZero();
     assertThat(logLines())
         .contains("publication.rejected endpoint=definition code=AUTHENTICATION_FAILED")
-        .contains(
-            "publication.rejected endpoint=profile code=PUBLISHER_ROLE_REQUIRED"
-                + " publisher=\"reader\"");
+        .contains("publication.rejected endpoint=profile code=PUBLISHER_ROLE_REQUIRED");
 
     Javalin off = start(Authenticator.notConfigured());
     try {
@@ -822,7 +818,7 @@ class PublicationRoutesTest {
         .anyMatch(l ->
             l.equals(
                 "publication.rejected endpoint=profile code=UNRESOLVED_DEFINITION"
-                    + " violations=UNRESOLVED_DEFINITION publisher=\"publisher-1\""))
+                    + " violations=UNRESOLVED_DEFINITION"))
         .noneMatch(l -> l.contains(PROFILE) || l.contains(SMOKE) || l.contains(ACCURACY))
         .noneMatch(l -> l.contains("Triage") || l.contains("requirements"))
         .noneMatch(l -> l.contains(token.substring(0, 20)));

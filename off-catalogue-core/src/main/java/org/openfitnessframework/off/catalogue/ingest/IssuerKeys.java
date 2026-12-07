@@ -14,6 +14,7 @@ import org.openfitnessframework.off.catalogue.fetch.FetchException;
 import org.openfitnessframework.off.catalogue.fetch.IssuerJwksFetcher;
 import org.openfitnessframework.off.catalogue.jwks.InvalidJwksException;
 import org.openfitnessframework.off.catalogue.jwks.JwkSet;
+import org.openfitnessframework.off.catalogue.metrics.CatalogueMetrics;
 import org.openfitnessframework.off.core.jose.P256PublicKey;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -151,8 +152,10 @@ public final class IssuerKeys {
       Instant now = clock.instant();
       P256PublicKey cached = freshKey(entry, kid, now);
       if (cached != null) {
+        CatalogueMetrics.ISSUER_JWKS_CACHE_REQUESTS.labelValues("hit").inc();
         return new Lookup(Status.FOUND, cached, null);
       }
+      CatalogueMetrics.ISSUER_JWKS_CACHE_REQUESTS.labelValues("miss").inc();
       Instant last = entry.lastFetchAt;
       if (last == null || Duration.between(last, now).compareTo(settings.minFetchInterval()) >= 0) {
         fetch(entry, issuer, now);
@@ -188,7 +191,9 @@ public final class IssuerKeys {
   private Cached entry(String issuer) {
     mapLock.lock();
     try {
-      return entries.computeIfAbsent(issuer, unused -> new Cached());
+      Cached entry = entries.computeIfAbsent(issuer, unused -> new Cached());
+      CatalogueMetrics.ISSUER_JWKS_CACHE_ENTRIES.set(entries.size());
+      return entry;
     } finally {
       mapLock.unlock();
     }
@@ -219,7 +224,12 @@ public final class IssuerKeys {
       entry.keys = Map.copyOf(keys);
       entry.keysFetchedAt = now;
       entry.lastFailure = null;
-      LOG.info("jwks.fetched issuer={} keys={}", description, keys.size());
+      CatalogueMetrics.JWKS_FETCHES.labelValues("issuer", CatalogueMetrics.SUCCESS).inc();
+      LOG.atInfo()
+          .setMessage("jwks.fetched")
+          .addKeyValue("issuer", description)
+          .addKeyValue("keys", keys.size())
+          .log();
     } catch (FetchException e) {
       failed(entry, description, new Failure(e.isTemporary(), String.valueOf(e.getMessage())));
     } catch (InvalidJwksException e) {
@@ -232,10 +242,12 @@ public final class IssuerKeys {
 
   private static void failed(Cached entry, String description, Failure failure) {
     entry.lastFailure = failure;
-    LOG.warn(
-        "jwks.fetch_failed issuer={} temporary={} cause=\"{}\"",
-        description,
-        failure.temporary(),
-        failure.cause());
+    CatalogueMetrics.JWKS_FETCHES.labelValues("issuer", CatalogueMetrics.FAILURE).inc();
+    LOG.atWarn()
+        .setMessage("jwks.fetch_failed")
+        .addKeyValue("issuer", description)
+        .addKeyValue("temporary", failure.temporary())
+        .addKeyValue("cause", failure.cause())
+        .log();
   }
 }

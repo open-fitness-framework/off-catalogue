@@ -136,7 +136,11 @@ public final class ArtifactRoutes {
           n = in.read(buffer);
         } catch (IOException e) {
           // The headers are sent: the response can only be cut short
-          LOG.warn("blob_store.read_failed digest={}", artifact.digest());
+          LOG.atWarn()
+              .setMessage("blob_store.read_failed")
+              .addKeyValue("digest", artifact.digest().toString())
+              .addKeyValue("error", e.getClass().getName())
+              .log();
           throw new java.io.UncheckedIOException(e);
         }
         if (n < 0) {
@@ -147,7 +151,10 @@ public final class ArtifactRoutes {
       out.flush();
     } catch (IOException e) {
       // EC-2: the client went away; closing the stream releases the blob store connection
-      LOG.debug("artifact.download_aborted digest={}", artifact.digest());
+      LOG.atDebug()
+          .setMessage("artifact.download_aborted")
+          .addKeyValue("digest", artifact.digest().toString())
+          .log();
     }
   }
 
@@ -168,19 +175,33 @@ public final class ArtifactRoutes {
   }
 
   private static ProblemException bytesMissing(Artifact artifact) {
-    LOG.error("artifact.bytes_missing digest={}", artifact.digest());
+    LOG.atError()
+        .setMessage("artifact.bytes_missing")
+        .addKeyValue("digest", artifact.digest().toString())
+        .addKeyValue("error", BlobNotFoundException.class.getName())
+        .log();
     return new ProblemException(
         ProblemCode.ARTIFACT_BYTES_MISSING, "The bytes of this artifact are missing.");
   }
 
   private static ProblemException blobStoreUnavailable(BlobStoreUnavailableException e) {
-    if (e.configurationProblem()) {
-      LOG.error("blob_store.unavailable cause=\"{}\"", e.getMessage());
-    } else {
-      LOG.warn("blob_store.unavailable cause=\"{}\"", e.getMessage());
-    }
+    logUnavailable(e);
     return new ProblemException(
         ProblemCode.BLOB_STORE_UNAVAILABLE, "The blob store is unavailable. Try again later.");
+  }
+
+  /**
+   * Logs {@code blob_store.unavailable}: at {@code ERROR} for a configuration problem, otherwise at
+   * {@code WARN}. The cause never contains a credential.
+   *
+   * @param e the failure
+   */
+  static void logUnavailable(BlobStoreUnavailableException e) {
+    (e.configurationProblem() ? LOG.atError() : LOG.atWarn())
+        .setMessage("blob_store.unavailable")
+        .addKeyValue("error", e.getClass().getName())
+        .addKeyValue("cause", String.valueOf(e.getMessage()))
+        .log();
   }
 
   // --- GET /v1/artifacts/resolve ---

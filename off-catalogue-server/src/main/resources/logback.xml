@@ -1,22 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- JSON lines on stdout. PROJ-13 sets the final field names (ts, level, event, requestId). -->
+<!--
+  PROJ-13: one JSON object per line (ts, level, event, requestId, publisher, event fields).
+  `ofc serve` writes to stdout through a queue that never blocks a request (EC-2): when the queue
+  is full, lines are dropped. The other commands write to stderr directly, so that their stdout
+  carries only results and no line is lost at exit (appender CONSOLE). Ofc.main sets both
+  properties before the first line. Levels: OFC_LOG_LEVEL for the OFC's loggers, libraries from WARN (set by LogSettings).
+-->
 <configuration>
-  <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
-    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
-      <withSequenceNumber>false</withSequenceNumber>
-      <withNanoseconds>false</withNanoseconds>
-      <withContext>false</withContext>
-      <withThreadName>false</withThreadName>
-      <withMDC>false</withMDC>
-      <withArguments>false</withArguments>
-      <withKVPList>false</withKVPList>
-      <withFormattedMessage>true</withFormattedMessage>
-      <withMessage>false</withMessage>
-    </encoder>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <target>${ofc.log.target:-System.out}</target>
+    <encoder class="org.openfitnessframework.off.catalogue.server.logging.JsonLineEncoder"/>
   </appender>
-  <logger name="org.eclipse.jetty" level="WARN"/>
-  <logger name="io.javalin" level="WARN"/>
-  <root level="INFO">
-    <appender-ref ref="STDOUT"/>
+  <appender name="ASYNC" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>8192</queueSize>
+    <discardingThreshold>0</discardingThreshold>
+    <neverBlock>true</neverBlock>
+    <includeCallerData>false</includeCallerData>
+    <maxFlushTime>2000</maxFlushTime>
+    <appender-ref ref="CONSOLE"/>
+  </appender>
+  <shutdownHook class="ch.qos.logback.core.hook.DefaultShutdownHook"/>
+  <logger name="org.openfitnessframework.off.catalogue" level="INFO"/>
+  <root level="WARN">
+    <appender-ref ref="${ofc.log.appender:-ASYNC}"/>
   </root>
 </configuration>

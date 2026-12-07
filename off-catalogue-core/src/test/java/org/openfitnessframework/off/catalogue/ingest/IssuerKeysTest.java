@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.fetch.FetchException;
 import org.openfitnessframework.off.catalogue.ingest.IssuerKeys.Status;
 import org.openfitnessframework.off.core.jose.P256PublicKey;
@@ -181,10 +182,10 @@ class IssuerKeysTest {
 
     // AC-12: logged with scheme, host and path only
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
+        .extracting(LogEvents::text)
         .contains(
-            "jwks.fetch_failed issuer=https://a.test/ temporary=false cause=\"status 404\"",
-            "jwks.fetch_failed issuer=https://b.test/ temporary=true cause=\"status 503\"");
+            "jwks.fetch_failed issuer=https://a.test/ temporary=false cause=status 404",
+            "jwks.fetch_failed issuer=https://b.test/ temporary=true cause=status 503");
   }
 
   @Test

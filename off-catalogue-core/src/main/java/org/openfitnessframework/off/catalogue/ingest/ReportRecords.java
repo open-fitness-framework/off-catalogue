@@ -12,6 +12,7 @@ import java.util.Optional;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
+import org.openfitnessframework.off.catalogue.db.Jdbis;
 import org.openfitnessframework.off.catalogue.index.ReportIndex;
 import org.openfitnessframework.off.catalogue.issuer.IssuerDirectory;
 import org.openfitnessframework.off.catalogue.store.Sha256;
@@ -34,7 +35,7 @@ public final class ReportRecords {
    * @param dataSource the catalogue database (migrated)
    */
   public ReportRecords(DataSource dataSource) {
-    this.jdbi = Jdbi.create(Objects.requireNonNull(dataSource, "dataSource"));
+    this.jdbi = Jdbis.create(Objects.requireNonNull(dataSource, "dataSource"));
   }
 
   /**

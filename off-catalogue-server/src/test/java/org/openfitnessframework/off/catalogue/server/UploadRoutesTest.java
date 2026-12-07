@@ -52,6 +52,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseSettings;
 import org.openfitnessframework.off.catalogue.db.Migrations;
@@ -315,14 +316,11 @@ class UploadRoutesTest {
   }
 
   private List<String> logLines() {
-    return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    return logs.list.stream().map(LogEvents::text).toList();
   }
 
   private List<String> logLines(Level level) {
-    return logs.list.stream()
-        .filter(e -> e.getLevel().equals(level))
-        .map(ILoggingEvent::getFormattedMessage)
-        .toList();
+    return logs.list.stream().filter(e -> e.getLevel().equals(level)).map(LogEvents::text).toList();
   }
 
   /** Opens a raw HTTP/1.1 connection, sends the head and returns the socket. */
@@ -392,7 +390,7 @@ class UploadRoutesTest {
                     + type
                     + " size="
                     + body.length
-                    + " outcome=stored publisher=\"publisher-1\""));
+                    + " outcome=stored"));
   }
 
   @Test
@@ -598,7 +596,7 @@ class UploadRoutesTest {
     assertThat(artifactRows()).isZero();
     assertThat(logLines())
         .contains("artifact.upload_rejected code=AUTHENTICATION_FAILED")
-        .contains("artifact.upload_rejected code=PUBLISHER_ROLE_REQUIRED publisher=\"reader\"");
+        .contains("artifact.upload_rejected code=PUBLISHER_ROLE_REQUIRED");
 
     Javalin off = start(settings(4), CatalogueServer.IDLE_TIMEOUT, Authenticator.notConfigured());
     try {
@@ -673,10 +671,7 @@ class UploadRoutesTest {
         403,
         "ID_WITHOUT_OWNER");
     assertThat(artifactRows()).isEqualTo(1);
-    assertThat(logLines())
-        .contains(
-            "artifact.upload_rejected code=ID_OWNED_BY_ANOTHER_PUBLISHER"
-                + " publisher=\"publisher-2\"");
+    assertThat(logLines()).contains("artifact.upload_rejected code=ID_OWNED_BY_ANOTHER_PUBLISHER");
   }
 
   @Test
@@ -981,7 +976,7 @@ class UploadRoutesTest {
     assertNoTemporaryFiles();
     assertThat(
             logs.list.stream()
-                .filter(e -> e.getFormattedMessage().startsWith("artifact.upload_aborted"))
+                .filter(e -> LogEvents.text(e).startsWith("artifact.upload_aborted"))
                 .map(ILoggingEvent::getLevel))
         .containsOnly(Level.INFO);
   }

@@ -141,7 +141,7 @@ final class GatewayOptions {
     String aud = blankToNull(audience);
     String url = blankToNull(jwksUrl);
     if (iss == null && aud == null && url == null) {
-      LOG.info("gateway.not_configured");
+      LOG.atInfo().setMessage("gateway.not_configured").log();
       return new Gateway(Authenticator.notConfigured(), null, fetcher);
     }
     List<String> missing = new ArrayList<>();
@@ -181,7 +181,11 @@ final class GatewayOptions {
             "gateway",
             clock,
             JwksCache.Settings.withMaxAge(maxAge));
-    LOG.info("gateway.configured issuer=\"{}\" jwks={}", iss, description);
+    LOG.atInfo()
+        .setMessage("gateway.configured")
+        .addKeyValue("issuer", iss)
+        .addKeyValue("jwks", description)
+        .log();
     return new Gateway(
         Authenticator.gateway(new TokenVerifier(settings, cache::find), clock), cache, fetcher);
   }
@@ -197,7 +201,7 @@ final class GatewayOptions {
     } catch (IllegalArgumentException e) {
       throw usage(spec, "Invalid OFC_FETCH_CA_FILE: " + e.getMessage() + ".");
     }
-    LOG.info("fetch.ca_file_loaded");
+    LOG.atInfo().setMessage("fetch.ca_file_loaded").log();
     return new SafeFetcher(policy, InetAddress::getAllByName, tls);
   }
 

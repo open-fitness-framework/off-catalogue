@@ -96,6 +96,9 @@ public final class CatalogueServer {
       });
       // Bytes are served exactly as stored: never compressed by the OFC
       config.http.compressionStrategy = CompressionStrategy.NONE;
+      // PROJ-13: request id first, access log and request metrics at the end
+      config.routes.before(RequestLog::begin);
+      config.requestLogger.http(RequestLog::end);
       health.register(config.routes);
       config.routes.get("/openapi.json", ctx -> ctx.contentType(JSON).result(openApiJson.clone()));
       config.routes.exception(
@@ -104,8 +107,8 @@ public final class CatalogueServer {
       config.routes.exception(
           Exception.class,
           (e, ctx) -> {
-            // The class only: messages may carry SQL or internal details
-            LOG.error("request.failed exception={}", e.getClass().getName());
+            // Unexpected: the full trace (AC-4), accepting that messages may carry details
+            LOG.atError().setMessage("request.failed").setCause(e).log();
             Problems.write(ctx, ProblemCode.INTERNAL_ERROR, "An unexpected error occurred.");
           });
       apiRoutes.accept(config.routes);

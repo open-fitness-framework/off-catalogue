@@ -73,6 +73,8 @@
     <awssdk.version>2.60.0</awssdk.version>
     <slf4j.version>2.0.20</slf4j.version>
     <logback.version>1.6.8</logback.version>
+    <!-- Metrics (PROJ-13): core, text format and JVM instrumentation only -->
+    <prometheus-metrics.version>1.10.0</prometheus-metrics.version>
     <!-- Convergence only: Jetty (via Javalin) pulls 2.1.1 and 2.1.0; pinned to the newer one -->
     <jakarta-annotation-api.version>2.1.1</jakarta-annotation-api.version>
 
@@ -112,6 +114,13 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>io.prometheus</groupId>
+        <artifactId>prometheus-metrics-bom</artifactId>
+        <version>${prometheus-metrics.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>tools.jackson</groupId>
         <artifactId>jackson-bom</artifactId>

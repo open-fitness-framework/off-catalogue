@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.health.ComponentDownException;
 import org.openfitnessframework.off.catalogue.health.HealthCheck;
 import org.openfitnessframework.off.catalogue.health.HealthChecks;
@@ -294,7 +295,7 @@ class CatalogueServerTest {
     assertThat(response.headers().map().toString()).doesNotContain(token);
     assertThat(logs.list)
         .isNotEmpty()
-        .allSatisfy(event -> assertThat(event.getFormattedMessage()).doesNotContain(token));
+        .allSatisfy(event -> assertThat(LogEvents.text(event)).doesNotContain(token));
   }
 
   @Test

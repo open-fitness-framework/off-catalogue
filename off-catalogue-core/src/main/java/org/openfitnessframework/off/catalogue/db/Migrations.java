@@ -47,7 +47,11 @@ public final class Migrations {
             .migrate();
     IndexBackfill.Result indexed = IndexBackfill.run(dataSource);
     if (indexed.reports() > 0 || indexed.profiles() > 0) {
-      LOG.info("index.backfilled reports={} profiles={}", indexed.reports(), indexed.profiles());
+      LOG.atInfo()
+          .setMessage("index.backfilled")
+          .addKeyValue("reports", indexed.reports())
+          .addKeyValue("profiles", indexed.profiles())
+          .log();
     }
     return result.migrationsExecuted;
   }

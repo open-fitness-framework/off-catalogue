@@ -36,6 +36,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseSettings;
 import org.openfitnessframework.off.catalogue.db.Migrations;
@@ -259,7 +260,7 @@ class ReportRoutesTest {
   }
 
   private List<String> messages() {
-    return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    return logs.list.stream().map(LogEvents::text).toList();
   }
 
   private static String sha256(byte[] bytes) throws Exception {
@@ -300,12 +301,8 @@ class ReportRoutesTest {
 
     assertThat(messages())
         .contains(
-            "report.ingested digest="
-                + hex
-                + " issuer=https://issuer.test/jwks outcome=stored publisher=\"pipeline\"",
-            "report.ingested digest="
-                + hex
-                + " issuer=https://issuer.test/jwks outcome=unchanged publisher=\"pipeline\"");
+            "report.ingested digest=" + hex + " issuer=https://issuer.test/jwks outcome=stored",
+            "report.ingested digest=" + hex + " issuer=https://issuer.test/jwks outcome=unchanged");
     String jwsText = new String(jws, StandardCharsets.US_ASCII);
     assertThat(messages()).noneMatch(m -> m.contains(jwsText.substring(0, 20)));
   }
@@ -358,8 +355,8 @@ class ReportRoutesTest {
 
     assertThat(messages())
         .contains(
-            "report.rejected code=REPORT_REJECTED violations=INVALID_SIGNATURE publisher=\"pipeline\"",
-            "report.rejected code=REPORT_REJECTED violations=UNKNOWN_KEY publisher=\"pipeline\"");
+            "report.rejected code=REPORT_REJECTED violations=INVALID_SIGNATURE",
+            "report.rejected code=REPORT_REJECTED violations=UNKNOWN_KEY");
   }
 
   @Test

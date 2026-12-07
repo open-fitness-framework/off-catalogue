@@ -16,6 +16,9 @@ public final class Problems {
   /** Seconds a client should wait before retrying a {@code 503}. */
   public static final int RETRY_AFTER_SECONDS = 10;
 
+  /** Request attribute with the {@link ProblemCode} of the answer, for the access log. */
+  public static final String CODE_ATTRIBUTE = "ofc.problemCode";
+
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private Problems() {}
@@ -58,6 +61,7 @@ public final class Problems {
         item.put("message", violation.message());
       }
     }
+    ctx.attribute(CODE_ATTRIBUTE, code);
     ctx.status(code.status());
     ctx.header("Cache-Control", "no-store");
     if (code.retryable()) {

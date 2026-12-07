@@ -60,13 +60,17 @@ public final class HealthToken {
    */
   public static HealthToken load(@Nullable Path file, @Nullable String environmentToken) {
     if (environmentToken != null) {
-      LOG.error(
-          "health.token_env_refused cause=\"HEALTH_TOKEN is ignored: put the token in a file and"
-              + " set HEALTH_TOKEN_FILE\"");
+      LOG.atError()
+          .setMessage("health.token_env_refused")
+          .addKeyValue(
+              "cause", "HEALTH_TOKEN is ignored: put the token in a file and set HEALTH_TOKEN_FILE")
+          .log();
     }
     if (file == null) {
-      LOG.warn(
-          "health.token_not_configured cause=\"HEALTH_TOKEN_FILE is not set: /health is closed\"");
+      LOG.atWarn()
+          .setMessage("health.token_not_configured")
+          .addKeyValue("cause", "HEALTH_TOKEN_FILE is not set: /health is closed")
+          .log();
       return none();
     }
     String token;
@@ -74,14 +78,22 @@ public final class HealthToken {
       token = stripLineEnd(Files.readString(file, StandardCharsets.UTF_8));
     } catch (IOException | RuntimeException e) {
       // The path only, never the content
-      LOG.warn("health.token_unreadable file={} exception={}", file, e.getClass().getSimpleName());
+      LOG.atWarn()
+          .setMessage("health.token_unreadable")
+          .addKeyValue("file", file.toString())
+          .addKeyValue("error", e.getClass().getName())
+          .log();
       return none();
     }
     if (token.isBlank()) {
-      LOG.warn("health.token_unreadable file={} cause=\"empty\"", file);
+      LOG.atWarn()
+          .setMessage("health.token_unreadable")
+          .addKeyValue("file", file.toString())
+          .addKeyValue("cause", "empty")
+          .log();
       return none();
     }
-    LOG.info("health.token_loaded");
+    LOG.atInfo().setMessage("health.token_loaded").log();
     return new HealthToken(sha256(token));
   }
 

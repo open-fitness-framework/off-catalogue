@@ -16,6 +16,7 @@ import org.openfitnessframework.off.catalogue.publication.PublicationRejectedExc
 import org.openfitnessframework.off.catalogue.publication.PublicationResult;
 import org.openfitnessframework.off.catalogue.server.gateway.Authenticator;
 import org.openfitnessframework.off.catalogue.server.gateway.Caller;
+import org.openfitnessframework.off.catalogue.server.metrics.ServerMetrics;
 import org.openfitnessframework.off.catalogue.server.upload.ContentDigestHeader;
 import org.openfitnessframework.off.catalogue.server.upload.LimitedUpload;
 import org.openfitnessframework.off.catalogue.server.upload.UploadAbortedException;
@@ -41,15 +42,18 @@ public final class PublicationRoutes {
 
   /** The two kinds of document, with their endpoint and log event. */
   private enum Kind {
-    DEFINITION("/v1/definitions", "definition.published"),
-    PROFILE("/v1/profiles", "profile.published");
+    DEFINITION("/v1/definitions"),
+    PROFILE("/v1/profiles");
 
     private final String path;
-    private final String event;
 
-    Kind(String path, String event) {
+    Kind(String path) {
       this.path = path;
-      this.event = event;
+    }
+
+    /** The artifact type label and the {@code endpoint} of the log events. */
+    String artifactType() {
+      return name().toLowerCase(Locale.ROOT);
     }
   }
 
@@ -93,10 +97,8 @@ public final class PublicationRoutes {
   }
 
   private void publish(Context ctx, Kind kind) {
-    String publisher = null;
     try {
       Caller caller = authenticator.authenticate(ctx);
-      publisher = Publisher.quote(caller.sub());
       if (!caller.publisher()) {
         throw new ProblemException(
             ProblemCode.PUBLISHER_ROLE_REQUIRED, "Publishing needs the publisher role.");
@@ -107,13 +109,22 @@ public final class PublicationRoutes {
         throw tooLarge();
       }
       String expected = expectedDigest(ctx);
-      byte[] body = body(ctx, publisher);
+      byte[] body = body(ctx);
       PublicationResult result = publish(caller.asPublisher(), kind, body, expected);
-      answer(ctx, kind, result, publisher);
+      answer(ctx, kind, result);
     } catch (ProblemException e) {
+      ServerMetrics.PUBLICATIONS
+          .labelValues(kind.artifactType(), ServerMetrics.REJECTED, e.code().name())
+          .inc();
       if (e.code() != ProblemCode.UPLOAD_INCOMPLETE) {
-        logRejected(kind, publisher, e);
+        logRejected(kind, e);
       }
+      throw e;
+    } catch (RuntimeException e) {
+      ServerMetrics.PUBLICATIONS
+          .labelValues(
+              kind.artifactType(), ServerMetrics.REJECTED, ProblemCode.INTERNAL_ERROR.name())
+          .inc();
       throw e;
     }
   }
@@ -136,15 +147,18 @@ public final class PublicationRoutes {
     }
   }
 
-  private void answer(Context ctx, Kind kind, PublicationResult result, String publisher) {
+  private void answer(Context ctx, Kind kind, PublicationResult result) {
     Artifact artifact =
         store.find(result.digest()).orElseThrow(() -> new IllegalStateException("not stored"));
-    LOG.info(
-        "{} digest={} outcome={} publisher={}",
-        kind.event,
-        result.digest(),
-        result.stored() ? "stored" : "unchanged",
-        publisher);
+    String outcome = result.stored() ? "stored" : "unchanged";
+    ServerMetrics.PUBLICATIONS
+        .labelValues(kind.artifactType(), outcome, ServerMetrics.NO_CODE)
+        .inc();
+    LOG.atInfo()
+        .setMessage(kind == Kind.DEFINITION ? "definition.published" : "profile.published")
+        .addKeyValue("digest", result.digest().toString())
+        .addKeyValue("outcome", outcome)
+        .log();
     ctx.status(result.stored() ? 201 : 200)
         .header("Location", urls.url("/v1/artifacts/sha256/" + result.digest().hex()))
         .header("Cache-Control", "no-store")
@@ -152,18 +166,18 @@ public final class PublicationRoutes {
         .result(JSON.writeValueAsBytes(artifacts.metadataBody(artifact)));
   }
 
-  private static byte[] body(Context ctx, String publisher) {
+  private static byte[] body(Context ctx) {
     try {
       return new LimitedUpload(ctx.req().getInputStream(), LIMIT, ctx.req().getContentLengthLong())
           .readAllBytes();
     } catch (UploadTooLargeException e) {
       throw tooLarge();
     } catch (UploadAbortedException e) {
-      LOG.info("publication.aborted received={} publisher={}", e.received(), publisher);
+      LOG.atInfo().setMessage("publication.aborted").addKeyValue("received", e.received()).log();
       throw new ProblemException(ProblemCode.UPLOAD_INCOMPLETE, "The upload broke off.");
     } catch (IOException e) {
       // getInputStream itself failed: the connection is unusable
-      LOG.info("publication.aborted received=0 publisher={}", publisher);
+      LOG.atInfo().setMessage("publication.aborted").addKeyValue("received", 0L).log();
       throw new ProblemException(ProblemCode.UPLOAD_INCOMPLETE, "The upload broke off.");
     }
   }
@@ -174,23 +188,20 @@ public final class PublicationRoutes {
         .toList();
   }
 
-  private static void logRejected(Kind kind, @Nullable String publisher, ProblemException e) {
-    String endpoint = kind.name().toLowerCase(Locale.ROOT);
+  private static void logRejected(Kind kind, ProblemException e) {
     TreeSet<String> codes = new TreeSet<>();
     for (ProblemException.Violation v : e.violations()) {
       codes.add(v.code());
     }
-    String violations = codes.isEmpty() ? "" : " violations=" + String.join(",", codes);
-    if (publisher == null) {
-      LOG.info("publication.rejected endpoint={} code={}{}", endpoint, e.code(), violations);
-    } else {
-      LOG.info(
-          "publication.rejected endpoint={} code={}{} publisher={}",
-          endpoint,
-          e.code(),
-          violations,
-          publisher);
+    var line =
+        LOG.atInfo()
+            .setMessage("publication.rejected")
+            .addKeyValue("endpoint", kind.artifactType())
+            .addKeyValue("code", e.code().name());
+    if (!codes.isEmpty()) {
+      line = line.addKeyValue("violations", List.copyOf(codes));
     }
+    line.log();
   }
 
   private static ProblemCode code(PublicationRejectedException.Reason reason) {

@@ -34,6 +34,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.fetch.FetchException;
 import org.openfitnessframework.off.catalogue.ingest.ReportRefusedException.Reason;
 import org.openfitnessframework.off.catalogue.ownership.Publisher;
@@ -187,7 +188,7 @@ class ReportIngestTest {
     assertThat(a.report().equivocation()).isFalse();
     assertThat(b.report().equivocation()).isFalse();
     assertThat(records.find(a.artifact().digest()).orElseThrow().equivocation()).isFalse();
-    assertThat(logs.list).noneMatch(e -> e.getFormattedMessage().startsWith("report.equivocation"));
+    assertThat(logs.list).noneMatch(e -> LogEvents.text(e).startsWith("report.equivocation"));
   }
 
   @Test
@@ -199,7 +200,7 @@ class ReportIngestTest {
     assertThat(b.report().equivocation()).isTrue();
     assertThat(records.find(a.artifact().digest()).orElseThrow().equivocation()).isTrue();
     assertThat(logs.list)
-        .extracting(ILoggingEvent::getFormattedMessage)
+        .extracting(LogEvents::text)
         .anyMatch(m -> m.startsWith("report.equivocation issuer=https://issuer.test/jwks digests="))
         .anyMatch(m ->
             m.contains(a.artifact().digest().hex()) && m.contains(b.artifact().digest().hex()));
@@ -239,7 +240,7 @@ class ReportIngestTest {
       threads.shutdownNow();
     }
     assertThat(logs.list)
-        .filteredOn(e -> e.getFormattedMessage().startsWith("report.equivocation"))
+        .filteredOn(e -> LogEvents.text(e).startsWith("report.equivocation"))
         .hasSize(1);
   }
 

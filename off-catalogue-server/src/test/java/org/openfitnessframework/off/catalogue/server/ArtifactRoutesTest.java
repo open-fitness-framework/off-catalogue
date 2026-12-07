@@ -38,12 +38,15 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openfitnessframework.off.catalogue.LogEvents;
 import org.openfitnessframework.off.catalogue.db.Database;
 import org.openfitnessframework.off.catalogue.db.DatabaseSettings;
 import org.openfitnessframework.off.catalogue.db.Migrations;
 import org.openfitnessframework.off.catalogue.ownership.Publisher;
 import org.openfitnessframework.off.catalogue.server.contract.OpenApiContract;
 import org.openfitnessframework.off.catalogue.store.ArtifactStore;
+import org.openfitnessframework.off.catalogue.store.BlobNotFoundException;
+import org.openfitnessframework.off.catalogue.store.BlobStoreUnavailableException;
 import org.openfitnessframework.off.catalogue.store.FileBlobStore;
 import org.openfitnessframework.off.catalogue.store.Sha256;
 import org.openfitnessframework.off.catalogue.store.StoreRequest;
@@ -184,7 +187,7 @@ class ArtifactRoutesTest {
   private List<String> logLines(Level level) {
     return logs.list.stream()
         .filter(e -> e.getLevel().isGreaterOrEqual(level))
-        .map(ILoggingEvent::getFormattedMessage)
+        .map(LogEvents::text)
         .toList();
   }
 
@@ -347,7 +350,10 @@ class ArtifactRoutesTest {
 
     assertProblem(send("GET", "/artifacts/sha256/" + hex(blob)), 503, "BLOB_STORE_UNAVAILABLE");
     assertThat(logLines(Level.ERROR))
-        .containsExactly("blob_store.unavailable cause=\"S3 error AccessDenied (HTTP 403)\"");
+        .containsExactly(
+            "blob_store.unavailable error="
+                + BlobStoreUnavailableException.class.getName()
+                + " cause=S3 error AccessDenied (HTTP 403)");
   }
 
   @Test
@@ -357,7 +363,12 @@ class ArtifactRoutesTest {
 
     assertProblem(send("GET", "/artifacts/sha256/" + hex(blob)), 500, "ARTIFACT_BYTES_MISSING");
     assertProblem(send("HEAD", "/artifacts/sha256/" + hex(blob)), 500, "ARTIFACT_BYTES_MISSING");
-    assertThat(logLines(Level.ERROR)).contains("artifact.bytes_missing digest=" + hex(blob));
+    assertThat(logLines(Level.ERROR))
+        .contains(
+            "artifact.bytes_missing digest="
+                + hex(blob)
+                + " error="
+                + BlobNotFoundException.class.getName());
   }
 
   @Test
