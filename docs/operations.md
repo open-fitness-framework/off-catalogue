@@ -89,7 +89,7 @@ Components that are not configured are not listed in `/health`. `/readyz` fails 
   - lines written while a request is handled have `requestId`; once a gateway token is accepted (writes, `GET /v1/publisher`), they also have `publisher` (the gateway `sub`);
   - an event caused by an exception has `error` (the exception class); only an unexpected error (an answer `500 INTERNAL_ERROR`, event `request.failed`) also has `stackTrace` with the full trace. Expected refusals (`4xx`, `503`) log their problem code (`code`) and no trace;
   - libraries (Jetty, Javalin, HikariCP, Flyway, the AWS SDK …) are logged only from `WARN`, as `event` `library.log` with `logger` and `message`;
-  - never tokens, request bodies, key material, credentials or URL query strings; URLs are logged as scheme, host and path. The test `RedactionTest` checks this with known secrets;
+  - never tokens, request bodies, key material, credentials or URL query strings; URLs are logged as scheme, host and path. the tests `RedactionTest` (requests) and `ServeRedactionTest` (`ofc serve` with its secret files) check this with known values;
   - the server writes through a queue that never blocks a request: if stdout blocks or is closed, lines are dropped, requests keep being answered.
 - **Request ids:** an `X-Request-Id` of 1 to 128 characters from `[A-Za-z0-9._-]` (e.g. from the gateway) is taken over, otherwise the OFC generates one (a UUID). It is returned in `X-Request-Id` and is the `requestId` of every line of the request, so gateway and OFC logs can be matched.
 - **Settings (PROJ-13):**

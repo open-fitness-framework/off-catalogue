@@ -17,7 +17,8 @@
   - PostgreSQL JDBC driver, HikariCP, JDBI 3 (core and SQL object API), Flyway (loaded only by `ofc migrate`);
   - AWS SDK for Java v2, `s3` with the `url-connection-client` HTTP client (no Netty, no Apache client), path-style access configurable, checksum calculation `WHEN_REQUIRED` for compatibility with S3-compatible stores; the client is created on first use;
   - the JDK's networking (`java.net` sockets and `javax.net.ssl`) for issuer and gateway JWKS, in the fetcher of PROJ-5 (`…catalogue.fetch`), with the network controls of Section 13 (HTTPS only, except plain HTTP for the gateway JWKS from a host on the allowlist (PROJ-5); resolved addresses checked and private, loopback and link-local addresses blocked unless allowlisted; the connection goes to the checked address; redirect, size and time limits). Not the JDK `HttpClient`: it cannot be pinned to the checked address (PROJ-5 design);
-  - SLF4J 2.0 with Logback, JSON lines through Logback's `JsonEncoder`;
+  - SLF4J 2.0 with Logback; one JSON object per line through the OFC's own encoder (`…server.logging.JsonLineEncoder`, PROJ-13: Logback's `JsonEncoder` cannot write `ts`, `event` and top-level typed fields); events are logged with SLF4J's fluent API, the event name as message and the fields as key-value pairs;
+  - **Prometheus Java client 1.x** for metrics (PROJ-13): `prometheus-metrics-core`, `prometheus-metrics-exposition-textformats` (text format only, no protobuf) and `prometheus-metrics-instrumentation-jvm`; small idle footprint, no further dependencies. The management port runs on the JDK's built-in HTTP server (`com.sun.net.httpserver`), only when `OFC_METRICS_ENABLED=true`;
   - JSpecify (`@Nullable`).
 - **JWT / JWS:** the JDK's crypto plus strict parsers, as in off-core and off-engine; report signatures through off-core. No JOSE library at runtime; Nimbus JOSE+JWT in test scope only.
 - **Tests:**
