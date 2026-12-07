@@ -16,9 +16,6 @@
 name: performance
 
 on:
-  # TEMPORARY trial on the factory branch before the merge (reverted in the next commit)
-  push:
-    branches: [factory/59]
   workflow_dispatch:
   workflow_call:
     inputs:
