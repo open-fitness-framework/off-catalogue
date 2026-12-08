@@ -4,8 +4,6 @@
   "preview": "scripts/preview.sh",
   "checks": {
     "format": "./mvnw -B -q spotless:check",
-    "lint": "./mvnw -B -q -DskipTests compile test-compile",
-    "test": "./mvnw -B test",
     "build": "./mvnw -B verify",
     "delivery-config": "check-jsonschema --schemafile https://raw.githubusercontent.com/thorsten-reitz/factory-pipelines/v0.4.0/schema/delivery.schema.json .factory/delivery.json",
     "release-config": "check-jsonschema --schemafile https://raw.githubusercontent.com/thorsten-reitz/factory-pipelines/v0.4.0/schema/release.schema.json .factory/release.json",
