@@ -25,6 +25,12 @@ MANIFEST_TYPES = ", ".join(
 )
 
 
+def _headers(message) -> dict[str, str]:
+    """The response headers with their names in lower case: HTTP header names are case-insensitive,
+    and GHCR sends them in lower case (www-authenticate, link)."""
+    return {name.lower(): value for name, value in message.items()}
+
+
 class RegistryError(Exception):
     """The registry could not be read (network, server error, unexpected answer)."""
 
@@ -56,13 +62,14 @@ class Registry:
                 request.add_header("Authorization", f"Bearer {self._token}")
             try:
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    return response.status, response.read(), dict(response.headers)
+                    return response.status, response.read(), _headers(response.headers)
             except urllib.error.HTTPError as error:
-                status, body, headers = error.code, error.read(), dict(error.headers)
+                status, body, headers = error.code, error.read(), _headers(error.headers)
             except (urllib.error.URLError, OSError) as error:
                 raise RegistryError(f"{url}: {error}") from error
-            if status == 401 and attempt == 0 and "Bearer" in headers.get("WWW-Authenticate", ""):
-                self._token = self._fetch_token(headers["WWW-Authenticate"])
+            challenge = headers.get("www-authenticate", "")
+            if status == 401 and attempt == 0 and challenge.lower().startswith("bearer "):
+                self._token = self._fetch_token(challenge)
                 continue
             return status, body, headers
         raise RegistryError(f"{url}: no access after authentication")
@@ -115,7 +122,7 @@ class Registry:
             if status != 200:
                 raise RegistryError(f"listing the tags of {self.repository} failed with HTTP {status}")
             found += json.loads(body or b"{}").get("tags") or []
-            link = re.search(r"<([^>]+)>;\s*rel=\"next\"", headers.get("Link", ""))
+            link = re.search(r"<([^>]+)>;\s*rel=\"next\"", headers.get("link", ""))
             path = link.group(1) if link else None
         return found
 
