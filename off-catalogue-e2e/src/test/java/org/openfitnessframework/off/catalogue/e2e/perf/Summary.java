@@ -232,6 +232,24 @@ final class Summary {
       }
       md.append(rows.length() > 2 ? rows.substring(0, rows.length() - 2) : "").append(".\n");
     }
+    AtRest.Result atRest = r.atRest;
+    if (atRest != null) {
+      md.append("\n### Database at rest before the measurements (AC-21)\n\n");
+      md.append(
+          String.format(
+              java.util.Locale.ROOT,
+              "%d tables vacuumed and analysed in %d s, no autovacuum worker after %d s,"
+                  + " checkpoint in %d s, %d tables, TOAST tables and indexes (%.1f GB) read"
+                  + " into memory in %d s. Machine: %s.%n",
+              atRest.tables(),
+              atRest.vacuum().toSeconds(),
+              atRest.autovacuumWait().toSeconds(),
+              atRest.checkpoint().toSeconds(),
+              atRest.relations(),
+              atRest.bytes() / 1e9,
+              atRest.prewarm().toSeconds(),
+              r.machine));
+    }
     return md.toString();
   }
 
@@ -375,6 +393,17 @@ final class Summary {
       n.put("rebuildSeconds", seeding.rebuild().toSeconds());
       ObjectNode rows = n.putObject("rows");
       seeding.rows().forEach(rows::put);
+    }
+    AtRest.Result atRest = r.atRest;
+    if (atRest != null) {
+      ObjectNode n = root.putObject("atRest");
+      n.put("tables", atRest.tables());
+      n.put("vacuumSeconds", atRest.vacuum().toSeconds());
+      n.put("autovacuumWaitSeconds", atRest.autovacuumWait().toSeconds());
+      n.put("checkpointSeconds", atRest.checkpoint().toSeconds());
+      n.put("relationsRead", atRest.relations());
+      n.put("bytesRead", atRest.bytes());
+      n.put("readSeconds", atRest.prewarm().toSeconds());
     }
     return root.toPrettyString();
   }

@@ -20,6 +20,7 @@ final class RunResult {
 
   RowCheck.@Nullable Result rowCheck;
   Seeder.@Nullable Result seeding;
+  AtRest.@Nullable Result atRest;
   List<Measurement.ShapeResult> shapes = new ArrayList<>();
   Measurement.@Nullable ConcurrentResult concurrent;
   PerfEnvironment.@Nullable OfcState afterConcurrent;

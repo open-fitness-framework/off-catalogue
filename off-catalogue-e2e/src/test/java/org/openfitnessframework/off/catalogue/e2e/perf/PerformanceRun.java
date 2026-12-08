@@ -16,9 +16,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The performance run of PROJ-10, step by step: test environment, AC-5 row check, seeding (AC-4),
- * idle memory after start (AC-16), the sequential measurements (AC-8 to AC-14) and the concurrent
- * phase (AC-15) with the plan log on, the plan gate (AC-6), idle memory after load (AC-17) and the
- * summary (AC-19). Every failure names its step; the summary is written in every case.
+ * the database brought to rest (AC-21), idle memory after start (AC-16), the sequential
+ * measurements (AC-8 to AC-14) and the concurrent phase (AC-15) with the plan log on, the plan gate
+ * (AC-6), idle memory after load (AC-17) and the summary (AC-19). Every failure names its step; the
+ * summary is written in every case.
  */
 final class PerformanceRun {
 
@@ -103,6 +104,26 @@ final class PerformanceRun {
             "seeding",
             "seeding failed or did not finish within "
                 + SEEDING_LIMIT.toMinutes()
+                + " min: "
+                + rootMessage(e),
+            e);
+      }
+
+      step(AtRest.STEP);
+      try {
+        r.atRest =
+            AtRest.bring(
+                db,
+                Seeder.schema(db).tables(),
+                Math.max(2, Runtime.getRuntime().availableProcessors()),
+                Instant.now().plus(AtRest.LIMIT));
+      } catch (PerfFailure f) {
+        throw f;
+      } catch (Exception e) {
+        throw new PerfFailure(
+            AtRest.STEP,
+            "the database was not at rest within "
+                + AtRest.LIMIT.toMinutes()
                 + " min: "
                 + rootMessage(e),
             e);
