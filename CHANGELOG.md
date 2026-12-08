@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release
 `scripts/release/prepare <version>`, which needs a section `## [<version>]` here (runbook "Release" in
 `docs/operations.md`).
 
+## [Unreleased]
+
 ## [0.1.1] - 2026-12-08
 
 The first complete release. 0.1.0 was tagged and its image pushed to GHCR, but its release did not
