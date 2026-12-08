@@ -2,7 +2,7 @@
 
 > Decided with `/init` on 2026-12-06. The Software Factory reads this file before every architecture, build and QA phase and follows it.
 
-- **Language / runtime:** Java, minimum version 21 (`maven.compiler.release=21`); CI tests on Java 21 and 25.
+- **Language / runtime:** Java, minimum version 21 (`maven.compiler.release=21`); CI tests on Java 21 and 25 (`java_versions` of the delivery pipeline).
 - **Framework:** multi-module Maven build (parent `off-catalogue-parent`); HTTP adapter on **Javalin 7** (Jetty 12, virtual threads) with Jackson 3 as its JSON mapper; commands (`ofc serve`, `ofc migrate`, operator commands) on **picocli**.
 - **UI:** read-only HTML pages rendered on the server with **jte** (templates precompiled at build time), styled after open-fitness-framework.org (see `docs/design-system.md`); no client-side JavaScript. The HTTP API is described by a hand-written **OpenAPI 3.1** document (`off-catalogue-server/src/main/resources/openapi/openapi.yaml`), served at `/openapi.json`; no generated code, no annotations: the implementation is tested against the document.
 - **Data storage:**
