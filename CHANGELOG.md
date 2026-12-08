@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release
 `scripts/release/prepare <version>`, which needs a section `## [<version>]` here (runbook "Release" in
 `docs/operations.md`).
 
+## [0.1.1] - 2026-12-08
+
+The first complete release. 0.1.0 was tagged and its image pushed to GHCR, but its release did not
+complete: it has no attestations and no GitHub Release. Everything listed under 0.1.0 in
+[CHANGELOG.md](https://github.com/open-fitness-framework/off-catalogue/blob/v0.1.1/CHANGELOG.md) is
+part of 0.1.1 unchanged.
+
+### Fixed
+- PROJ-14: The release scripts write their GitHub annotations to stderr, so that the results the release workflow captures from them (`registry publish-action`, `registry minor-tag`) stay clean.
+- PROJ-14: Registry reads accept GHCR's lower-case `www-authenticate` and `link` headers, so that the release reads tags and digests from GHCR: the check for an already released version, the check of the pushed digest and the `X.Y` tag.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added
@@ -27,4 +38,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release
 - PROJ-15: Read-only pages (`/`, `/profiles`, `/definitions`, `/issuers`, `/reports`, their detail pages and `/digests/<hex>`), styled after open-fitness-framework.org without JavaScript; `GET /v1/definitions`; the DCAT view `GET /dcat` (JSON-LD or Turtle); optional operator details (`OFC_OPERATOR_NAME`, `OFC_OPERATOR_URL`, `OFC_CONTACT_EMAIL`, `OFC_LEGAL_NOTICE_URL`, `OFC_PRIVACY_URL`); a preview of each pull request holding the specification examples.
 - PROJ-16: Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations) with size limits and a media-type allowlist per type.
 
-[0.1.0]: https://github.com/open-fitness-framework/off-catalogue/releases/tag/v0.1.0
+[0.1.1]: https://github.com/open-fitness-framework/off-catalogue/releases/tag/v0.1.1
+[0.1.0]: https://github.com/open-fitness-framework/off-catalogue/tree/v0.1.0
