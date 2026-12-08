@@ -1,5 +1,5 @@
 # .github/workflows/performance.yml: the performance run at 1 million reports (PROJ-10).
-# Project-owned, like ci.yml and release.yml. The run itself is project code (off-catalogue-e2e,
+# Project-owned, like release.yml. The run itself is project code (off-catalogue-e2e,
 # PerformanceRunIT, Maven profile "performance"); this workflow only starts it and publishes its
 # results. The same run starts locally with Docker (docs/operations.md, "Performance run").
 #
