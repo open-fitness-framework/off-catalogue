@@ -3,11 +3,14 @@
 All notable changes to the OFF Catalogue (OFC) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
-adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release is prepared with
-`scripts/release/prepare <version>`, which needs a section `## [<version>]` here (runbook "Release" in
-`docs/operations.md`).
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). New entries go under
+`## [Unreleased]`; `scripts/release/prepare <version>` turns that section into `## [<version>] - <date>`
+(runbook "Release" in `docs/operations.md`).
 
 ## [Unreleased]
+
+### Changed
+- PROJ-17: The release runs on the shared release component of factory-pipelines (v0.4.0), with the performance run as a gate between its build and publish stages. What a release publishes is unchanged. New: a publish rehearsal on a tag `vX.Y.Z-rc.N` (image `off-catalogue-rehearsal`, GitHub pre-release); a registry read error now stops the run instead of counting as "not published"; `scripts/release/prepare` turns the `Unreleased` section into the version's section.
 
 ## [0.1.1] - 2026-12-08
 
