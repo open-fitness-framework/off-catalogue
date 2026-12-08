@@ -4,7 +4,7 @@
 
   <groupId>org.open-fitness-framework</groupId>
   <artifactId>off-catalogue-parent</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <packaging>pom</packaging>
 
   <name>OFF Catalogue Parent</name>
@@ -53,7 +53,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <!-- Reproducible builds: fixed timestamp in archives. Updated on release. -->
-    <project.build.outputTimestamp>2026-12-07T00:00:00Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>2026-12-08T00:00:00Z</project.build.outputTimestamp>
 
     <!-- Specification version the catalogue implements -->
     <off.spec.version>0.3-draft</off.spec.version>
