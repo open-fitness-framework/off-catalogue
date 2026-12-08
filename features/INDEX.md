@@ -22,7 +22,7 @@ Next free ID: PROJ-18
 | PROJ-14 | Release: versioned image on GHCR (tag, checks and E2E on the built image, approval, SBOM and provenance, GitHub Release) | Product | Done | [PROJ-14-release](PROJ-14-release/) |
 | PROJ-15 | Read-only pages and DCAT view: profiles, definitions (with `GET /v1/definitions`), issuers and reports as lists and detail pages, a service-only DCAT catalog, optional operator details, a preview with the specification examples | Product | Done | [PROJ-15-pages-dcat](PROJ-15-pages-dcat/) |
 | PROJ-16 | Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations): upload limits, media-type allowlist | Product | Done | [PROJ-16-artifact-upload](PROJ-16-artifact-upload/) |
-| PROJ-17 | Release on the shared release component of factory-pipelines (v0.4.0): two stages with the performance gate between them, `.factory/release.json`, rehearsal tags `vX.Y.Z-rc.N`, project scripts reduced to `prepare` and `test-image`; delivery pipeline to v0.4.0 | Platform | Planned | [PROJ-17-shared-release-component](PROJ-17-shared-release-component/) |
+| PROJ-17 | Release on the shared release component of factory-pipelines (v0.4.0): two stages with the performance gate between them, `.factory/release.json`, rehearsal tags `vX.Y.Z-rc.N`, project scripts reduced to `prepare` and `test-image`; delivery pipeline to v0.4.0 | Platform | Done | [PROJ-17-shared-release-component](PROJ-17-shared-release-component/) |
 
 **Build order:**
 ```
