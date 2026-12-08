@@ -7,7 +7,8 @@
     "lint": "./mvnw -B -q -DskipTests compile test-compile",
     "test": "./mvnw -B test",
     "build": "./mvnw -B verify",
-    "delivery-config": "check-jsonschema --schemafile https://raw.githubusercontent.com/thorsten-reitz/factory-pipelines/v0.3.2/schema/delivery.schema.json .factory/delivery.json",
+    "delivery-config": "check-jsonschema --schemafile https://raw.githubusercontent.com/thorsten-reitz/factory-pipelines/v0.4.0/schema/delivery.schema.json .factory/delivery.json",
+    "release-config": "check-jsonschema --schemafile https://raw.githubusercontent.com/thorsten-reitz/factory-pipelines/v0.4.0/schema/release.schema.json .factory/release.json",
     "workflows": "actionlint",
     "dockerfile": "hadolint --failure-threshold error Dockerfile",
     "compose-test": "IMAGE=check docker compose -f deploy/compose.test.yml config -q",
@@ -15,5 +16,6 @@
     "examples-sync": "python3 -B -m unittest discover -s scripts/examples/tests -t scripts/examples/tests",
     "compose-perf": "IMAGE=check docker compose -f deploy/compose.test.yml -f deploy/compose.perf.yml config -q"
   },
+  "docs": { "except": ["docs/operations.md"] },
   "e2e": "./mvnw -B -pl off-catalogue-e2e verify && scripts/pages/check.sh && deploy/examples/e2e.sh"
 }

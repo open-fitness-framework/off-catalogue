@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/thorsten-reitz/factory-pipelines/v0.4.0/schema/release.schema.json",
+  "name": "off-catalogue",
+  "java": ["21", "25"],
+  "build": {
+    "reproducible": "./mvnw -B -q -DskipTests -Djacoco.skip=true package"
+  },
+  "jars": [
+    "off-catalogue-core/target/off-catalogue-core-{version}.jar",
+    "off-catalogue-server/target/off-catalogue-server-{version}.jar",
+    "off-catalogue-e2e/target/off-catalogue-e2e-{version}.jar"
+  ],
+  "jar": {
+    "path": "off-catalogue-server/target/ofc.jar",
+    "asset": "ofc-{version}.jar",
+    "probe": { "args": ["version"], "expect": "^ofc {version}( \\(|,)" },
+    "sbom": {
+      "command": "./mvnw -B -q -pl off-catalogue-server -am org.cyclonedx:cyclonedx-maven-plugin:makeBom",
+      "path": "off-catalogue-server/target/ofc-sbom.json"
+    }
+  },
+  "image": {
+    "name": "ghcr.io/open-fitness-framework/off-catalogue",
+    "test": "./mvnw -B -q -DskipTests install && scripts/release/test-image \"$IMAGE\" \"$VERSION\" \"$COMMIT\""
+  }
+}
