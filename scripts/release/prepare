@@ -1,72 +1,18 @@
-#!/usr/bin/env python3
-"""Release preparation (PROJ-14 AC-5). Run on a branch; the result reaches main by pull request.
-
-    scripts/release/prepare <version> [--date YYYY-MM-DD]
-
-Fails without changing anything if <version> is not <major>.<minor>.<patch> or CHANGELOG.md
-has no section "## [<version>]". Otherwise:
-1. adds the release date to that heading if it has none ("## [0.1.0] - 2026-12-01");
-2. sets <version> in every POM (e.g. 0.1.0-SNAPSHOT -> 0.1.0) and
-   project.build.outputTimestamp to <date>T00:00:00Z (reproducible archives);
-3. runs check-version.
---date defaults to today (UTC).
-"""
-
-import argparse
-import datetime
-import importlib.machinery
-import importlib.util
-import re
-import subprocess
-import sys
-from pathlib import Path
-
-from release_lib import changelog_sections, fail, require_release_version, root
-
-
-def load_script(name: str):
-    path = Path(__file__).with_name(name)
-    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(path))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("version")
-    parser.add_argument("--date")
-    args = parser.parse_args()
-    version = args.version
-    require_release_version(version)
-    date = args.date or datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
-        fail(f"--date '{date}' is not YYYY-MM-DD")
-
-    base = root()
-    changelog = base / "CHANGELOG.md"
-    text = changelog.read_text(encoding="utf-8") if changelog.exists() else ""
-    if version not in changelog_sections(text):
-        fail(
-            f"CHANGELOG.md has no section '## [{version}]'. Move the entries of 'Unreleased' "
-            f"into a new section '## [{version}]' first, then run this script again. Nothing was changed."
-        )
-    set_version = load_script("set-version")
-    # Every POM is checked before anything is written
-    planned = set_version.plan_version(version, f"{date}T00:00:00Z")
-
-    heading = re.compile(r"^## \[" + re.escape(version) + r"\][ \t]*$", re.M)
-    changelog.write_text(heading.sub(f"## [{version}] - {date}", text, count=1), encoding="utf-8")
-    set_version.write_planned(planned, version)
-    check = subprocess.run([sys.executable, str(Path(__file__).with_name("check-version")), version])
-    if check.returncode != 0:
-        sys.exit(check.returncode)
-    print(
-        f"Prepared {version}. Commit, open a pull request to main, merge it, "
-        f"then tag v{version} on main (docs/operations.md, runbook 'Release')."
-    )
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+#!/usr/bin/env bash
+# scripts/release/prepare X.Y.Z [--date YYYY-MM-DD]: prepares a release, on a branch (PROJ-14 AC-5).
+# "## [Unreleased]" in CHANGELOG.md becomes "## [X.Y.Z] - <date>" (or an existing "## [X.Y.Z]" gets the
+# date), every POM gets X.Y.Z and project.build.outputTimestamp the date. Fails without changing
+# anything if the version is not MAJOR.MINOR.PATCH or there is nothing to release. Then commit, open a
+# pull request, merge it and tag the merge commit (docs/operations.md, runbook "Release").
+#
+# Runs the release component in exactly the version that .github/workflows/release.yml calls.
+# From templates/java-release-prepare.sh of factory-pipelines; only the texts are translated.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+workflow="$root/.github/workflows/release.yml"
+ref=$(grep -oE 'factory-pipelines/\.github/workflows/java-release(-build)?\.yml@[^[:space:]]+' "$workflow" | head -1 | cut -d@ -f2)
+[ -n "$ref" ] || { echo "no call of java-release.yml in $workflow" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+curl -fsSL "https://github.com/thorsten-reitz/factory-pipelines/archive/$ref.tar.gz" | tar -xz -C "$work" --strip-components=1
+python3 "$work/java-release/release.py" --project "$root" prepare-version "$@"

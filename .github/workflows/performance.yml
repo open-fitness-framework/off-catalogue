@@ -5,9 +5,9 @@
 #
 # - Manual start on any branch (Actions → performance → Run workflow → branch): builds the image
 #   from that branch.
-# - Called by release.yml in every release and every manually started dry run, with the image that
-#   will be published (OCI archive of the "image" job, pulled by its digest), before the approval.
-#   Pull requests never run it.
+# - Called by release.yml in every release, rehearsal and manually started dry run, with the image
+#   that will be published (the OCI archive of the release component's build stage, pulled by its
+#   digest), before the approval. Pull requests never run it.
 #
 # The run checks the query plans (hard gate), the four p95 budgets of the PRD (above twice the
 # budget fails, between one and two times passes as "over budget"), errors and the 512 MB limit
@@ -20,7 +20,7 @@ on:
   workflow_call:
     inputs:
       image-artifact:
-        description: Name of the workflow artifact with the tested image (off-catalogue-oci.tar, digest)
+        description: Name of the workflow artifact with the tested image (image-oci.tar with the reference "image", digest)
         type: string
         required: true
       digest:
@@ -85,7 +85,7 @@ jobs:
           [ "$(cat image/digest)" = "$IMAGE_DIGEST" ] || { echo "::error::the image archive is not the tested image $IMAGE_DIGEST"; exit 1; }
           command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
           skopeo copy --all --preserve-digests --dest-tls-verify=false \
-            "oci-archive:image/off-catalogue-oci.tar:off-catalogue" "docker://localhost:5000/off-catalogue@$IMAGE_DIGEST"
+            "oci-archive:image/image-oci.tar:image" "docker://localhost:5000/off-catalogue@$IMAGE_DIGEST"
           rm -rf image
           echo "PERF_IMAGE=localhost:5000/off-catalogue@$IMAGE_DIGEST" >>"$GITHUB_ENV"
 
