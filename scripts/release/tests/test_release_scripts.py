@@ -120,7 +120,7 @@ class FakeServer:
 
 
 class FakeRegistry(FakeServer):
-    """A registry that requires a bearer token, like GHCR."""
+    """A registry that requires a bearer token and names its headers in lower case, like GHCR."""
 
     def __init__(self, repository: str = "org/off-catalogue") -> None:
         super().__init__()
@@ -139,7 +139,9 @@ class FakeRegistry(FakeServer):
     def _challenge(self, handler) -> tuple[int, bytes, dict[str, str]] | None:
         if handler.headers.get("Authorization") != "Bearer t0ken":
             realm = f'Bearer realm="{self.url}/token",service="registry",scope="repository:{self.repository}:pull"'
-            return 401, b"{}", {"WWW-Authenticate": realm}
+            # GHCR sends www-authenticate in lower case; a lookup of "WWW-Authenticate" in a plain
+            # dict never saw it, so no token was fetched and every read ended in a 401
+            return 401, b"{}", {"www-authenticate": realm}
         if self.denied:
             return 403, b'{"errors":[{"code":"DENIED"}]}', {}
         return None
@@ -419,6 +421,23 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(registry_lib.Registry(self.registry.image).tags(), [])
         self.registry.tag_list = ["0.1.0", "0.1"]
         self.assertEqual(registry_lib.Registry(self.registry.image).tags(), ["0.1.0", "0.1"])
+
+    def test_tags_follow_the_lower_case_link_header(self) -> None:
+        tags_path = f"/v2/{self.registry.repository}/tags/list"
+        next_path = f"{tags_path}?last=0.1&n=1000"
+
+        def page(tags: list[str], headers: dict[str, str]):
+            def answer(handler):
+                challenge = self.registry._challenge(handler)
+                if challenge:
+                    return challenge
+                return 200, json.dumps({"tags": tags}).encode(), headers
+
+            return (0, answer, {})
+
+        self.registry.routes[f"{tags_path}?n=1000"] = page(["0.1.0", "0.1"], {"link": f'<{next_path}>; rel="next"'})
+        self.registry.routes[next_path] = page(["0.1.1"], {})
+        self.assertEqual(registry_lib.Registry(self.registry.image).tags(), ["0.1.0", "0.1", "0.1.1"])
 
     def test_minor_tag_moves_only_to_the_highest_patch(self) -> None:
         tags = ["0.1.3", "0.1", "0.2.0", "0.2", "sha-abc"]
