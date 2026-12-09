@@ -321,7 +321,7 @@ Configuration, not secret (names proposed here, final names and the limits are s
 - [x] Before the first release (PROJ-14): environment `release` with the maintainer as required reviewer, deployment branches and tags limited to tags `v*` (Settings → Environments); "Allow GitHub Actions to create and approve pull requests" on (Settings → Actions → General) for the next-snapshot pull request
 - [x] After the first release (PROJ-14): package `off-catalogue` public (organisation → Packages → Package settings)
 - [x] Before the next release (PROJ-17): tag ruleset for `refs/tags/v*` with "Restrict updates" and "Restrict deletions" and no bypass (Settings → Rules → Rulesets); the release's first job warns without it. Done as the ruleset "Release tags" (2026-12-08); the organisation's "[tf] Prevent tag deletion" stays beside it with its admin bypass, and rulesets stack, so `v*` tags have no exception
-- [ ] Optional (PROJ-17): a GitHub App of the organisation with `contents: write` and `pull-requests: write`, installed for this repository, with `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` as organisation or repository secrets (not in the environment `release`), so that the next-snapshot pull request starts its checks on its own
+- [x] Optional (PROJ-17): a GitHub App of the organisation with `contents: write` and `pull-requests: write`, installed for this repository, with `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` as organisation or repository secrets (not in the environment `release`), so that the next-snapshot pull request starts its checks on its own. Done as the App `off-release-bot` with organisation secrets (2026-12-09); `release.yml` passes them to the publish stage by name
 
 ## 12. Check by the factory
 
