@@ -2,6 +2,7 @@
 
 **Status:** Planned
 **Created:** 2026-12-08
+**Revised:** 2026-12-09: the publish stage gets the GitHub App secrets by name (AC-1, technical requirements); changed items are marked
 
 ## Dependencies
 - PROJ-14 (release: workflow, image test, published artifacts; its spec is amended by this feature)
@@ -32,7 +33,7 @@ Needed before the first rehearsal after the merge, not for building this feature
 ## Acceptance Criteria
 
 **Release workflow**
-- [ ] AC-1: Given `.github/workflows/release.yml`, then it consists of the build stage `thorsten-reitz/factory-pipelines/.github/workflows/java-release-build.yml@v0.4.0`, the performance gate `./.github/workflows/performance.yml` called with the build stage's image artifact and digest, and the publish stage `java-release-publish.yml@v0.4.0` (same version as the build stage), which needs both, gets the build stage's result and `secrets: inherit`, and does not run in a dry run.
+- [ ] AC-1: Given `.github/workflows/release.yml`, then it consists of the build stage `thorsten-reitz/factory-pipelines/.github/workflows/java-release-build.yml@v0.4.0`, the performance gate `./.github/workflows/performance.yml` called with the build stage's image artifact and digest, and the publish stage `java-release-publish.yml@v0.4.0` (same version as the build stage), which needs both, gets the build stage's result and the secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` by name, and does not run in a dry run. _(changed 2026-12-09)_
 - [ ] AC-2: Given the workflow, then it starts on every tag (so that a wrong tag form fails visibly), on a manual run with the inputs `dry-run` (default on) and `version`, and on pull requests that change `.github/workflows/release.yml`, `.factory/release.json`, `scripts/release/**`, `Dockerfile`, `.dockerignore`, `off-catalogue-server/src/main/docker/**`, a `pom.xml` or `.mvn/**`; a pull request that changes only `CHANGELOG.md` does not start it. A newer push to a pull request cancels its running dry run; releases and manual runs always finish.
 - [ ] AC-3: Given the workflow, then the default permission is `contents: read`; the build stage gets `contents: read`, `id-token: write` (to identify the component version), `actions: read` and `packages: read`; the publish stage gets `contents: write`, `packages: write`, `attestations: write`, `id-token: write` and `pull-requests: write`; the performance gate only reads. `actionlint` passes.
 - [ ] AC-4: Given a tag `vX.Y.Z` or `vX.Y.Z-rc.N`, then the performance run (PROJ-10) measures exactly the image the build stage tested, and the publish stage waits for approval only after the build stage and the performance run have passed; if either fails, nothing is published. Given a manual dry run, then the performance run runs and nothing is published. Given a pull request, then the performance run does not run (PROJ-14 AC-14).
@@ -82,6 +83,7 @@ Needed before the first rehearsal after the merge, not for building this feature
 ## Technical Requirements (optional)
 - The configuration follows the draft of `java-release/MIGRATION-OFF.md` (v0.4.0), section "off-catalogue", including `build.reproducible` `./mvnw -B -q -DskipTests -Djacoco.skip=true package` and the `jar.sbom` command `./mvnw -B -q -pl off-catalogue-server -am org.cyclonedx:cyclonedx-maven-plugin:makeBom` with `off-catalogue-server/target/ofc-sbom.json`.
 - `scripts/release/prepare` follows `templates/java-release-prepare.sh` of v0.4.0; only its comments and messages are translated.
+- Secrets reach the component only by name: `secrets: inherit` passes secrets only to reusable workflows in the same organisation or enterprise, and factory-pipelines belongs to another account. The build stage takes none. _(changed 2026-12-09)_
 - Bumping factory-pipelines later changes `release.yml` (both stages), `delivery.yml`, and the schema URLs of the `delivery-config` and `release-config` checks together.
 
 ## Open Questions
