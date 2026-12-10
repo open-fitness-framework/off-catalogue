@@ -44,7 +44,7 @@ concurrency:
 
 jobs:
   delivery:
-    uses: thorsten-reitz/factory-pipelines/.github/workflows/delivery.yml@v0.4.0
+    uses: thorsten-reitz/factory-pipelines/.github/workflows/delivery.yml@v0.4.2
     with:
       config: .factory/delivery.json
       # Java 21 (.java-version) in "Checks, Image, Test-Umgebung", Java 25 in "Checks (Java 25)": every
