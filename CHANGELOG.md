@@ -11,7 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). New entri
 
 ### Changed
 - PROJ-2: CI builds and tests each Java version once per pull request: the delivery pipeline runs the checks on Java 21 and 25 (`java_versions`), the project's own `ci.yml` is removed, and the `lint` and `test` checks, which `./mvnw -B verify` already covers, are dropped.
-- PROJ-17: The release runs on the shared release component of factory-pipelines (v0.4.0), with the performance run as a gate between its build and publish stages. What a release publishes is unchanged. New: a publish rehearsal on a tag `vX.Y.Z-rc.N` (image `off-catalogue-rehearsal`, GitHub pre-release); a registry read error now stops the run instead of counting as "not published"; `scripts/release/prepare` turns the `Unreleased` section into the version's section; with the GitHub App secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` (organisation or repository secrets) the next-snapshot pull request starts its checks on its own.
+- PROJ-17: The release runs on the shared release component of factory-pipelines (v0.4.2), with the performance run as a gate between its build and publish stages. What a release publishes is unchanged. New: a publish rehearsal on a tag `vX.Y.Z-rc.N` (image `off-catalogue-rehearsal`, GitHub pre-release); a registry read error now stops the run instead of counting as "not published"; `scripts/release/prepare` turns the `Unreleased` section into the version's section; with the GitHub App secrets `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` (organisation or repository secrets) the next-snapshot pull request starts its checks on its own.
 
 ## [0.1.1] - 2026-12-08
 
