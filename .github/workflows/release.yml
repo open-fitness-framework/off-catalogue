@@ -59,7 +59,7 @@ concurrency:
 
 jobs:
   build:
-    uses: thorsten-reitz/factory-pipelines/.github/workflows/java-release-build.yml@v0.4.2
+    uses: thorsten-reitz/factory-pipelines/.github/workflows/java-release-build.yml@v0.5.0
     permissions:
       contents: read
       # the component reads its own version from the OIDC token
@@ -85,7 +85,7 @@ jobs:
   publish:
     needs: [build, performance]
     if: ${{ needs.build.outputs.mode != 'dry-run' }}
-    uses: thorsten-reitz/factory-pipelines/.github/workflows/java-release-publish.yml@v0.4.2
+    uses: thorsten-reitz/factory-pipelines/.github/workflows/java-release-publish.yml@v0.5.0
     permissions:
       contents: write
       packages: write
