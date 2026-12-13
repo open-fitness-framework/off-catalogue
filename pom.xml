@@ -85,7 +85,7 @@
     <!-- Test dependencies -->
     <junit.version>6.1.3</junit.version>
     <assertj.version>3.27.7</assertj.version>
-    <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
+    <nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
     <archunit.version>1.5.1</archunit.version>
     <embedded-postgres.version>2.2.3</embedded-postgres.version>
     <!-- PostgreSQL major version of the embedded test database; keep equal to deploy/compose.test.yml -->
