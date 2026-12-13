@@ -73,7 +73,7 @@
     <postgresql.version>42.7.15</postgresql.version>
     <hikaricp.version>7.1.0</hikaricp.version>
     <jdbi.version>3.55.0</jdbi.version>
-    <flyway.version>13.13.0</flyway.version>
+    <flyway.version>13.14.0</flyway.version>
     <awssdk.version>2.60.0</awssdk.version>
     <slf4j.version>2.0.20</slf4j.version>
     <logback.version>1.6.8</logback.version>
