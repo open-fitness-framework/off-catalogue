@@ -293,6 +293,21 @@ class ReportIngestTest {
   }
 
   @Test
+  void aReportWhoseAssessmentEndsAfterItsIssueIsRefused() throws SQLException {
+    byte[] payload =
+        new String(TestReports.payload(ISSUER, ID, 1), StandardCharsets.UTF_8)
+            .replace("\"endedAt\":\"2026-11-02T09:58:12Z\"", "\"endedAt\":\"2026-11-02T10:00:01Z\"")
+            .getBytes(StandardCharsets.UTF_8);
+    ReportRefusedException e = refused(TestReports.sign(key, payload));
+    assertThat(e.reason()).isEqualTo(Reason.VIOLATIONS);
+    assertThat(e.violations())
+        .extracting(v -> v.code())
+        .containsExactly(ViolationCode.VALIDITY_ORDER);
+    assertThat(count("report")).isZero();
+    assertThat(count("artifact")).isZero();
+  }
+
+  @Test
   void anRs256ReportIsRefusedWithoutFetchingAJwks() {
     ReportRefusedException e =
         refused(TestReports.rs256(key.kid(), TestReports.payload(ISSUER, ID, 1)));
