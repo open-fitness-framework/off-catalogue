@@ -7,7 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). New entri
 `## [Unreleased]`; `scripts/release/prepare <version>` turns that section into `## [<version>] - <date>`
 (runbook "Release" in `docs/operations.md`).
 
-## [Unreleased]
+## [0.1.2] - 2026-12-27
 
 ### Changed
 - PROJ-7: off-core 0.3.0 (was 0.1.0), the version the OVA uses. Report ingest is stricter: a report whose assessment starts after it ends, or ends after the report's `issuedAt`, is refused with `REPORT_REJECTED` and the violation `VALIDITY_ORDER`. Before, the OFC stored such reports although an evaluation does not admit them. Reports already stored are not checked again.
@@ -47,5 +47,6 @@ part of 0.1.1 unchanged.
 - PROJ-15: Read-only pages (`/`, `/profiles`, `/definitions`, `/issuers`, `/reports`, their detail pages and `/digests/<hex>`), styled after open-fitness-framework.org without JavaScript; `GET /v1/definitions`; the DCAT view `GET /dcat` (JSON-LD or Turtle); optional operator details (`OFC_OPERATOR_NAME`, `OFC_OPERATOR_URL`, `OFC_CONTACT_EMAIL`, `OFC_LEGAL_NOTICE_URL`, `OFC_PRIVACY_URL`); a preview of each pull request holding the specification examples.
 - PROJ-16: Upload of evidence and other artifacts (methods, schemas, schema bundles, codelists, configurations) with size limits and a media-type allowlist per type.
 
+[0.1.2]: https://github.com/open-fitness-framework/off-catalogue/releases/tag/v0.1.2
 [0.1.1]: https://github.com/open-fitness-framework/off-catalogue/releases/tag/v0.1.1
 [0.1.0]: https://github.com/open-fitness-framework/off-catalogue/tree/v0.1.0
