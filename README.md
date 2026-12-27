@@ -13,7 +13,7 @@ The OFC is not a trust authority. It makes no claims about validity or fitness. 
 
 The first version covers the OFF core: a REST API, public reading and writing for authenticated publishers.
 
-**Status:** in development; the features built so far are listed in the [changelog](CHANGELOG.md). See the [briefing](docs/briefing.md) for the planned scope.
+**Status:** released. The first version covers the core of specification `0.3-draft`; its images and JARs are on the [releases page](https://github.com/open-fitness-framework/off-catalogue/releases), and the [changelog](CHANGELOG.md) lists what each version contains.
 
 ## Pull and run the image
 
