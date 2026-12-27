@@ -31,6 +31,9 @@ class TokenVerifierTest {
   private static TestGateway gateway;
   private static JwkSet keys;
 
+  /** One fixed time per test, so that a tick of the clock cannot move a claim over its limit. */
+  private final Instant now = Instant.now();
+
   private boolean unavailable;
   private ListAppender<ILoggingEvent> logs;
 
@@ -86,7 +89,7 @@ class TokenVerifierTest {
   }
 
   private Caller verify(String token) throws Exception {
-    return verifier("name").verify(token, Instant.now());
+    return verifier("name").verify(token, now);
   }
 
   private void assertRejected(String token, String check) {
@@ -121,7 +124,7 @@ class TokenVerifierTest {
   @Test
   void readsTheLabelOnlyWhenConfiguredAndValid() throws Exception {
     Map<String, Object> claims = claims();
-    assertThat(verifier(null).verify(gateway.es256(claims), Instant.now()).label()).isNull();
+    assertThat(verifier(null).verify(gateway.es256(claims), now).label()).isNull();
 
     claims.remove("name");
     assertThat(verify(gateway.es256(claims)).label()).isNull();
@@ -226,11 +229,11 @@ class TokenVerifierTest {
 
   @Test
   void checksExpiryAndNotBeforeWith60SecondsTolerance() throws Exception {
-    long now = Instant.now().getEpochSecond();
+    long seconds = now.getEpochSecond();
     Map<String, Object> claims = claims();
-    claims.put("exp", now - 50);
+    claims.put("exp", seconds - 50);
     assertThat(verify(gateway.es256(claims)).sub()).isEqualTo("user-123");
-    claims.put("exp", now - 61);
+    claims.put("exp", seconds - 61);
     assertRejected(gateway.es256(claims), "exp");
     claims.put("exp", "tomorrow");
     assertRejected(gateway.es256(claims), "exp");
@@ -238,13 +241,13 @@ class TokenVerifierTest {
     assertRejected(gateway.es256(claims), "exp");
 
     claims = claims();
-    claims.put("nbf", now + 50);
+    claims.put("nbf", seconds + 50);
     assertThat(verify(gateway.es256(claims)).sub()).isEqualTo("user-123");
-    claims.put("nbf", now + 61);
+    claims.put("nbf", seconds + 61);
     assertRejected(gateway.es256(claims), "nbf");
     claims.put("nbf", "now");
     assertRejected(gateway.es256(claims), "nbf");
-    claims.put("nbf", now - 10.5);
+    claims.put("nbf", seconds - 10.5);
     assertThat(verify(gateway.es256(claims)).sub()).isEqualTo("user-123");
   }
 
