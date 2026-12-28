@@ -72,7 +72,7 @@
     <picocli.version>4.7.7</picocli.version>
     <postgresql.version>42.7.15</postgresql.version>
     <hikaricp.version>7.1.0</hikaricp.version>
-    <jdbi.version>3.55.0</jdbi.version>
+    <jdbi.version>3.56.0</jdbi.version>
     <flyway.version>13.15.0</flyway.version>
     <awssdk.version>2.60.3</awssdk.version>
     <slf4j.version>2.0.20</slf4j.version>
