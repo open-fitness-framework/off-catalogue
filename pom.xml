@@ -94,7 +94,7 @@
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
 
     <!-- Quality tooling -->
-    <errorprone.version>2.53.0</errorprone.version>
+    <errorprone.version>2.54.0</errorprone.version>
     <nullaway.version>0.14.4</nullaway.version>
     <google-java-format.version>2.0.0</google-java-format.version>
 
